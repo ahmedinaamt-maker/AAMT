@@ -426,6 +426,7 @@ html.dark-theme body {
 }
 
 html.dark-theme .bg-white:not([data-preserve-light="true"]),
+html.dark-theme .bg-white\/80:not([data-preserve-light="true"]),
 html.dark-theme .bg-white\/85:not([data-preserve-light="true"]),
 html.dark-theme .bg-white\/90:not([data-preserve-light="true"]) {
   background-color: rgba(23, 23, 23, 0.92) !important;
@@ -498,10 +499,28 @@ html.dark-theme .text-neutral-400 {
 
 @keyframes ambient-float-calm {
   0%, 100% {
-    transform: translateY(0px);
+    transform: translateY(0px) translateX(0px);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-9px) translateX(4px);
+  }
+}
+
+@keyframes ambient-float-offset {
+  0%, 100% {
+    transform: translateY(0px) translateX(0px);
+  }
+  50% {
+    transform: translateY(8px) translateX(-6px);
+  }
+}
+
+@keyframes ambient-sway-calm {
+  0%, 100% {
+    transform: rotate(-7deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(7deg) translateY(-6px);
   }
 }
 
@@ -515,31 +534,39 @@ html.dark-theme .text-neutral-400 {
 }
 
 .ambient-spin-slow {
-  animation: ambient-spin 52s linear infinite;
+  animation: ambient-spin 42s linear infinite;
 }
 
 .ambient-spin-reverse {
-  animation: ambient-spin-rev 36s linear infinite;
+  animation: ambient-spin-rev 28s linear infinite;
 }
 
 .ambient-spin-ultra-slow {
-  animation: ambient-spin 72s linear infinite;
+  animation: ambient-spin 58s linear infinite;
 }
 
 .ambient-breathe-slow {
-  animation: ambient-breathe 14s ease-in-out infinite;
+  animation: ambient-breathe 12s ease-in-out infinite;
 }
 
 .ambient-breathe-offset {
-  animation: ambient-breathe 18s ease-in-out 4s infinite;
+  animation: ambient-breathe 16s ease-in-out 3s infinite;
 }
 
 .ambient-float-calm {
-  animation: ambient-float-calm 9s ease-in-out infinite;
+  animation: ambient-float-calm 8s ease-in-out infinite;
+}
+
+.ambient-float-offset {
+  animation: ambient-float-offset 10s ease-in-out 1.5s infinite;
+}
+
+.ambient-sway-calm {
+  animation: ambient-sway-calm 9s ease-in-out infinite;
 }
 
 .ambient-road-drift {
-  animation: ambient-road-dash 14s linear infinite;
+  animation: ambient-road-dash 10s linear infinite;
 }
 
 body[data-tv-mode="true"] .garage-ambient-layer {
@@ -553,6 +580,8 @@ body[data-tv-mode="true"] .garage-ambient-layer {
   .ambient-breathe-slow,
   .ambient-breathe-offset,
   .ambient-float-calm,
+  .ambient-float-offset,
+  .ambient-sway-calm,
   .ambient-road-drift,
   .animate-dashboard-flip-out-forward,
   .animate-dashboard-flip-in-forward,

@@ -1256,7 +1256,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
         </div>
 
         {/* Responsive Table with horizontal scroll */}
-        <div className="w-full overflow-x-auto">
+        <div className="w-full overflow-x-auto bg-white/80 backdrop-blur-[1px] rounded-xl">
           <table className="w-full min-w-[700px] text-left border-collapse">
             <thead>
               <tr className="border-b border-neutral-100">
@@ -1764,7 +1764,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                     </div>
                   )}
 
-                  <div className="w-full overflow-x-auto">
+                  <div className="w-full overflow-x-auto bg-white/80 backdrop-blur-[1px] rounded-xl">
                     <table className="w-full min-w-[620px] text-left border-collapse">
                       <thead>
                         <tr className="border-b border-neutral-200 bg-neutral-50/60">
