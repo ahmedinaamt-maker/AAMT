@@ -187,7 +187,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 flex flex-col justify-between selection:bg-[#1ea74d] selection:text-white">
+    <div className="min-h-screen bg-transparent text-neutral-900 flex flex-col justify-between selection:bg-[#1ea74d] selection:text-white relative z-10">
       <main className="w-full max-w-md mx-auto px-6 py-6 sm:py-10 flex-1 flex flex-col justify-between">
         <div>
           {/* Top Back Navigation (Exact match: Arrow + "Back to Selection") */}

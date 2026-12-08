@@ -20,7 +20,6 @@ import {
   ShieldAlert,
   Bike,
   RefreshCw,
-  Database,
   Loader2,
   ChevronLeft,
   ChevronRight,
@@ -1732,32 +1731,11 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       {/* ========================================================================= */}
       {activeDeskOption === 'confirmed' && (
         <div className="space-y-4 max-w-4xl mx-auto">
-          {/* Header Info & Sync Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-[#1ea74d]">
-                <Database className="w-3.5 h-3.5" />
-                <span>Realtime Database</span>
-                <span className="w-2 h-2 rounded-full bg-[#1ea74d] animate-pulse" />
-                <span className="text-[10px] text-emerald-800 font-semibold pl-1.5 border-l border-emerald-200">
-                  Live Auto-Sync
-                </span>
-              </span>
-              <span className="text-xs font-semibold text-neutral-500">
-                {filteredFirebaseAppointments.length} Active {filteredFirebaseAppointments.length === 1 ? 'Booking' : 'Bookings'}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={loadAppointmentsFromFirebase}
-              disabled={firebaseLoading}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-600 hover:text-[#1ea74d] px-2.5 py-1.5 rounded-lg hover:bg-neutral-100 transition-colors cursor-pointer self-start sm:self-auto"
-              title="Refresh from Firebase Realtime Database"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${firebaseLoading ? 'animate-spin text-[#1ea74d]' : ''}`} />
-              <span>{firebaseLoading ? 'Syncing...' : 'Sync RTDB'}</span>
-            </button>
+          {/* Header Count */}
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-semibold text-neutral-500">
+              {filteredFirebaseAppointments.length} Active {filteredFirebaseAppointments.length === 1 ? 'Booking' : 'Bookings'}
+            </span>
           </div>
 
           {/* Loading State */}

@@ -148,11 +148,27 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   const [soundEnabled, setSoundEnabled] = useState(true);
 
   // 9. YouTube TV Playlist & TV Display View Modes + 3D Flip Transition
-  type DashboardFlipPhase = 'idle' | 'out-to-yt' | 'in-to-yt' | 'out-to-queue' | 'in-to-queue';
+  type DashboardFlipPhase =
+    | 'idle'
+    | 'out-to-yt'
+    | 'in-to-yt'
+    | 'out-to-queue'
+    | 'in-to-queue'
+    | 'out-to-tv'
+    | 'in-to-tv'
+    | 'out-from-tv'
+    | 'in-from-tv';
   const [showYouTubePlaylist, setShowYouTubePlaylist] = useState(false);
   const [showTvDisplay, setShowTvDisplay] = useState(false);
   const [flipPhase, setFlipPhase] = useState<DashboardFlipPhase>('idle');
   const flipTimerRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    document.body.dataset.tvMode = showTvDisplay ? 'true' : 'false';
+    return () => {
+      document.body.dataset.tvMode = 'false';
+    };
+  }, [showTvDisplay]);
 
   useEffect(() => {
     return () => {
@@ -173,8 +189,8 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
       flipTimerRef.current = window.setTimeout(() => {
         setFlipPhase('idle');
         flipTimerRef.current = null;
-      }, 380);
-    }, 250);
+      }, 360);
+    }, 210);
   };
 
   const handleFlipBackToQueue = () => {
@@ -188,8 +204,37 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
       flipTimerRef.current = window.setTimeout(() => {
         setFlipPhase('idle');
         flipTimerRef.current = null;
-      }, 380);
-    }, 250);
+      }, 360);
+    }, 210);
+  };
+
+  const handleFlipToTvDisplay = () => {
+    if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+    setFlipPhase('out-to-tv');
+    flipTimerRef.current = window.setTimeout(() => {
+      setShowYouTubePlaylist(false);
+      setShowTvDisplay(true);
+      setFlipPhase('in-to-tv');
+      window.scrollTo({ top: 0 });
+      flipTimerRef.current = window.setTimeout(() => {
+        setFlipPhase('idle');
+        flipTimerRef.current = null;
+      }, 360);
+    }, 210);
+  };
+
+  const handleFlipExitTvDisplay = () => {
+    if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+    setFlipPhase('out-from-tv');
+    flipTimerRef.current = window.setTimeout(() => {
+      setShowTvDisplay(false);
+      setFlipPhase('in-from-tv');
+      window.scrollTo({ top: 0 });
+      flipTimerRef.current = window.setTimeout(() => {
+        setFlipPhase('idle');
+        flipTimerRef.current = null;
+      }, 360);
+    }, 210);
   };
 
   // 10. Toast Feedback & Notification
@@ -1122,29 +1167,32 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
     }
   };
 
-  // If TV Display mode is active, render full-screen Workshop TV Display
-  if (showTvDisplay) {
-    return (
-      <WorkshopTvDisplay
-        readyBikes={displayReadyBikes}
-        inServicingBikes={displayInServicingBikes}
-        activeQueue={displayActiveQueue}
-        onExit={() => setShowTvDisplay(false)}
-        soundEnabled={soundEnabled}
-      />
-    );
-  }
-
   const flipAnimationClass =
-    flipPhase === 'out-to-yt'
+    flipPhase === 'out-to-yt' || flipPhase === 'out-to-tv'
       ? 'animate-dashboard-flip-out-forward'
-      : flipPhase === 'in-to-yt'
+      : flipPhase === 'in-to-yt' || flipPhase === 'in-to-tv'
       ? 'animate-dashboard-flip-in-forward'
-      : flipPhase === 'out-to-queue'
+      : flipPhase === 'out-to-queue' || flipPhase === 'out-from-tv'
       ? 'animate-dashboard-flip-out-back'
-      : flipPhase === 'in-to-queue'
+      : flipPhase === 'in-to-queue' || flipPhase === 'in-from-tv'
       ? 'animate-dashboard-flip-in-back'
       : '';
+
+  if (showTvDisplay) {
+    return (
+      <div className={flipPhase !== 'idle' ? 'dashboard-flip-stage overflow-x-hidden' : ''}>
+        <div className={flipAnimationClass}>
+          <WorkshopTvDisplay
+            readyBikes={displayReadyBikes}
+            inServicingBikes={displayInServicingBikes}
+            activeQueue={displayActiveQueue}
+            onExit={handleFlipExitTvDisplay}
+            soundEnabled={soundEnabled}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={flipPhase !== 'idle' ? 'dashboard-flip-stage overflow-x-hidden' : ''}>
@@ -1152,15 +1200,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
         {showYouTubePlaylist ? (
           <YouTubeTVPlaylist
             onBack={handleFlipBackToQueue}
-            onLaunchTvDisplay={() => {
-              if (flipTimerRef.current !== null) {
-                window.clearTimeout(flipTimerRef.current);
-                flipTimerRef.current = null;
-              }
-              setFlipPhase('idle');
-              setShowYouTubePlaylist(false);
-              setShowTvDisplay(true);
-            }}
+            onLaunchTvDisplay={handleFlipToTvDisplay}
           />
         ) : (
           <div className="space-y-6 w-full pb-20 relative">

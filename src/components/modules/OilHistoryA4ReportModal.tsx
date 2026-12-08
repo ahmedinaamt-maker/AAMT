@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Printer, FileDown, CheckCircle2 } from 'lucide-react';
+import { BRAND_LOGO_URL } from '../../assets/brandLogo';
 
 export interface OilHistoryExportRow {
   formattedDate: string;
@@ -22,11 +23,7 @@ interface OilHistoryA4ReportModalProps {
 }
 
 function getLogoSource(): string {
-  try {
-    return localStorage.getItem('aat_uploaded_logo') || '/logo.png';
-  } catch {
-    return '/logo.png';
-  }
+  return BRAND_LOGO_URL;
 }
 
 function formatGeneratedDate(): string {

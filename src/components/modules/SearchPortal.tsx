@@ -31,9 +31,19 @@ import {
   ChevronDown,
   ChevronUp,
   CalendarDays,
-  Lock
+  Lock,
+  Download,
+  Printer,
+  FileSpreadsheet,
+  FileText
 } from 'lucide-react';
 import { TireMileageCalculatorModal } from './TireMileageCalculatorModal';
+import {
+  OilHistoryA4ReportModal,
+  downloadOilHistoryStyledExcel,
+  downloadOilHistoryCSV,
+  downloadOilHistoryJSON,
+} from './OilHistoryA4ReportModal';
 import { VehicleRecord, ServiceQueueItem, AuthUser } from '../../types';
 import { isSearchSubmodulePermitted } from '../../utils/permissionUtils';
 import { fetchBikeHistory, CloudflareHistoryRecord, CLOUDFLARE_API_BASE } from '../../services/bikeApiService';
@@ -505,10 +515,31 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
     }
   }, [user, activeTab]);
 
-  // Modals for Mileage Calculators
+  // Modals for Mileage Calculators & Oil Change Export
   const [showOilModal, setShowOilModal] = useState(false);
   const [showTyreModal, setShowTyreModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showOilExportMenu, setShowOilExportMenu] = useState(false);
+  const [showOilA4Modal, setShowOilA4Modal] = useState(false);
+  const [oilExportToast, setOilExportToast] = useState<string | null>(null);
+  const oilExportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (oilExportRef.current && !oilExportRef.current.contains(e.target as Node)) {
+        setShowOilExportMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const triggerOilExportToast = (msg: string) => {
+    setOilExportToast(msg);
+    window.setTimeout(() => {
+      setOilExportToast((curr) => (curr === msg ? null : curr));
+    }, 3200);
+  };
 
   // Mileage Calculation State
   const [calcCurrentOdo, setCalcCurrentOdo] = useState<number | ''>('');
@@ -1626,7 +1657,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                 </div>
               ) : displayRows.length > 0 ? (
                 <div className="w-full">
-                  {/* Sub-header / metadata toolbar */}
+                  {/* Sub-header / metadata toolbar + Oil Export button */}
                   <div className="flex items-center justify-between mb-2 text-xs text-neutral-500 px-1 flex-wrap gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-neutral-800">
@@ -1646,7 +1677,92 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                         </span>
                       )}
                     </div>
+
+                    {/* Oil Change Special Format Export Dropdown */}
+                    <div className="relative" ref={oilExportRef}>
+                      <button
+                        type="button"
+                        onClick={() => setShowOilExportMenu((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-bold shadow-2xs cursor-pointer transition-colors"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span className="uppercase text-[11px] tracking-wider">Export</span>
+                        <ChevronDown className="w-3 h-3 text-neutral-500" />
+                      </button>
+
+                      {showOilExportMenu && (
+                        <div className="absolute right-0 top-full mt-1.5 w-56 bg-white border border-neutral-200 rounded-2xl shadow-xl z-20 py-1.5 animate-in fade-in zoom-in-95 duration-100">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowOilExportMenu(false);
+                              setShowOilA4Modal(true);
+                            }}
+                            className="w-full px-3.5 py-2.5 text-left text-xs font-extrabold text-[#147a37] bg-emerald-50/60 hover:bg-emerald-100/70 flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Printer className="w-4 h-4 text-[#1ea74d] shrink-0" />
+                            <span>A4 Form (Print / PDF)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowOilExportMenu(false);
+                              downloadOilHistoryStyledExcel(
+                                searchedBike.bikeNo,
+                                selectedYear,
+                                displayRows
+                              );
+                              triggerOilExportToast('Formatted Excel report (.xls) downloaded');
+                            }}
+                            className="w-full px-3.5 py-2 text-left text-xs font-bold text-neutral-700 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>Formatted Excel (.xls)</span>
+                          </button>
+                          <div className="my-1 border-t border-neutral-100" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowOilExportMenu(false);
+                              downloadOilHistoryCSV(
+                                searchedBike.bikeNo,
+                                selectedYear,
+                                displayRows
+                              );
+                              triggerOilExportToast('CSV export downloaded');
+                            }}
+                            className="w-full px-3.5 py-2 text-left text-xs font-bold text-neutral-600 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <FileSpreadsheet className="w-4 h-4 text-neutral-500 shrink-0" />
+                            <span>Raw CSV</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowOilExportMenu(false);
+                              downloadOilHistoryJSON(
+                                searchedBike.bikeNo,
+                                selectedYear,
+                                displayRows
+                              );
+                              triggerOilExportToast('JSON export downloaded');
+                            }}
+                            className="w-full px-3.5 py-2 text-left text-xs font-bold text-neutral-600 hover:bg-neutral-100 flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                            <span>Export as JSON</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
+
+                  {oilExportToast && (
+                    <div className="mb-2.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#1ea74d] shrink-0" />
+                      <span>{oilExportToast}</span>
+                    </div>
+                  )}
 
                   <div className="w-full overflow-x-auto">
                     <table className="w-full min-w-[620px] text-left border-collapse">
@@ -2636,6 +2752,18 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
           </div>
         );
       })()}
+
+      {/* Official Oil Change A4 Form Report Modal */}
+      {searchedBike && (
+        <OilHistoryA4ReportModal
+          isOpen={showOilA4Modal}
+          onClose={() => setShowOilA4Modal(false)}
+          bikeNo={searchedBike.bikeNo}
+          selectedYear={selectedYear}
+          rows={displayRows}
+          onToast={triggerOilExportToast}
+        />
+      )}
     </div>
   );
 };

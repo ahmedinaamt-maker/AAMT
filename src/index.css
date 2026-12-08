@@ -230,9 +230,11 @@
   animation: button-flip-exit 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
-/* 3D Dashboard Flip Transitions (Service Queue Manager <-> YouTube TV Playlist) */
-.dashboard-flip-stage {
+/* 3D Screen, Module & Dashboard Flip Transitions */
+.dashboard-flip-stage,
+.screen-flip-stage {
   perspective: 2200px;
+  perspective-origin: 50% 42vh;
 }
 
 @keyframes dashboard-flip-out-forward {
@@ -241,15 +243,15 @@
     transform: rotateY(0deg) scale(1);
   }
   100% {
-    opacity: 0.12;
-    transform: rotateY(90deg) scale(0.96);
+    opacity: 0.08;
+    transform: rotateY(-88deg) scale(0.95);
   }
 }
 
 @keyframes dashboard-flip-in-forward {
   0% {
-    opacity: 0.12;
-    transform: rotateY(-90deg) scale(0.96);
+    opacity: 0.08;
+    transform: rotateY(88deg) scale(0.95);
   }
   100% {
     opacity: 1;
@@ -263,15 +265,15 @@
     transform: rotateY(0deg) scale(1);
   }
   100% {
-    opacity: 0.12;
-    transform: rotateY(-90deg) scale(0.96);
+    opacity: 0.08;
+    transform: rotateY(88deg) scale(0.95);
   }
 }
 
 @keyframes dashboard-flip-in-back {
   0% {
-    opacity: 0.12;
-    transform: rotateY(90deg) scale(0.96);
+    opacity: 0.08;
+    transform: rotateY(-88deg) scale(0.95);
   }
   100% {
     opacity: 1;
@@ -279,32 +281,36 @@
   }
 }
 
-.animate-dashboard-flip-out-forward {
-  transform-origin: center top;
+.animate-dashboard-flip-out-forward,
+.animate-screen-flip-out-forward {
+  transform-origin: 50% 42vh;
   backface-visibility: hidden;
   will-change: transform, opacity;
-  animation: dashboard-flip-out-forward 0.26s cubic-bezier(0.4, 0, 0.75, 0.25) forwards;
+  animation: dashboard-flip-out-forward 0.21s cubic-bezier(0.45, 0, 0.85, 0.45) forwards;
 }
 
-.animate-dashboard-flip-in-forward {
-  transform-origin: center top;
+.animate-dashboard-flip-in-forward,
+.animate-screen-flip-in-forward {
+  transform-origin: 50% 42vh;
   backface-visibility: hidden;
   will-change: transform, opacity;
-  animation: dashboard-flip-in-forward 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: dashboard-flip-in-forward 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-dashboard-flip-out-back {
-  transform-origin: center top;
+.animate-dashboard-flip-out-back,
+.animate-screen-flip-out-back {
+  transform-origin: 50% 42vh;
   backface-visibility: hidden;
   will-change: transform, opacity;
-  animation: dashboard-flip-out-back 0.26s cubic-bezier(0.4, 0, 0.75, 0.25) forwards;
+  animation: dashboard-flip-out-back 0.21s cubic-bezier(0.45, 0, 0.85, 0.45) forwards;
 }
 
-.animate-dashboard-flip-in-back {
-  transform-origin: center top;
+.animate-dashboard-flip-in-back,
+.animate-screen-flip-in-back {
+  transform-origin: 50% 42vh;
   backface-visibility: hidden;
   will-change: transform, opacity;
-  animation: dashboard-flip-in-back 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: dashboard-flip-in-back 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Portal Module Card Live Cursor Animations (active on hover) */
@@ -406,3 +412,158 @@
     page-break-inside: avoid;
   }
 }
+
+/* ============================================================================ */
+/* Global App Theme Toggle (Light Theme <-> Dark Theme persisted preference)    */
+/* ============================================================================ */
+html.dark-theme {
+  color-scheme: dark;
+}
+
+html.dark-theme body {
+  background-color: #0a0a0a;
+  color: #f5f5f5;
+}
+
+html.dark-theme .bg-white:not([data-preserve-light="true"]),
+html.dark-theme .bg-white\/85:not([data-preserve-light="true"]),
+html.dark-theme .bg-white\/90:not([data-preserve-light="true"]) {
+  background-color: rgba(23, 23, 23, 0.92) !important;
+}
+
+html.dark-theme .bg-neutral-50,
+html.dark-theme .bg-neutral-50\/50,
+html.dark-theme .bg-neutral-50\/70 {
+  background-color: #121212 !important;
+}
+
+html.dark-theme .bg-neutral-100 {
+  background-color: #262626 !important;
+}
+
+html.dark-theme .border-neutral-100,
+html.dark-theme .border-neutral-200,
+html.dark-theme .border-neutral-200\/80,
+html.dark-theme .border-neutral-200\/90,
+html.dark-theme .border-neutral-300 {
+  border-color: #2e2e2e !important;
+}
+
+html.dark-theme .text-neutral-900,
+html.dark-theme .text-neutral-800 {
+  color: #f5f5f5 !important;
+}
+
+html.dark-theme .text-neutral-700,
+html.dark-theme .text-neutral-600 {
+  color: #d4d4d4 !important;
+}
+
+html.dark-theme .text-neutral-500,
+html.dark-theme .text-neutral-400 {
+  color: #a3a3a3 !important;
+}
+
+/* ============================================================================ */
+/* Calm Garage / Motorbike Ambient Background Animations                        */
+/* ============================================================================ */
+@keyframes ambient-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ambient-spin-rev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes ambient-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes ambient-float-calm {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes ambient-road-dash {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -120;
+  }
+}
+
+.ambient-spin-slow {
+  animation: ambient-spin 52s linear infinite;
+}
+
+.ambient-spin-reverse {
+  animation: ambient-spin-rev 36s linear infinite;
+}
+
+.ambient-spin-ultra-slow {
+  animation: ambient-spin 72s linear infinite;
+}
+
+.ambient-breathe-slow {
+  animation: ambient-breathe 14s ease-in-out infinite;
+}
+
+.ambient-breathe-offset {
+  animation: ambient-breathe 18s ease-in-out 4s infinite;
+}
+
+.ambient-float-calm {
+  animation: ambient-float-calm 9s ease-in-out infinite;
+}
+
+.ambient-road-drift {
+  animation: ambient-road-dash 14s linear infinite;
+}
+
+body[data-tv-mode="true"] .garage-ambient-layer {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-spin-slow,
+  .ambient-spin-reverse,
+  .ambient-spin-ultra-slow,
+  .ambient-breathe-slow,
+  .ambient-breathe-offset,
+  .ambient-float-calm,
+  .ambient-road-drift,
+  .animate-dashboard-flip-out-forward,
+  .animate-dashboard-flip-in-forward,
+  .animate-dashboard-flip-out-back,
+  .animate-dashboard-flip-in-back,
+  .animate-screen-flip-out-forward,
+  .animate-screen-flip-in-forward,
+  .animate-screen-flip-out-back,
+  .animate-screen-flip-in-back {
+    animation: none !important;
+  }
+}
+
+

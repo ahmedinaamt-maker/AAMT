@@ -5,6 +5,7 @@ import {
   MechanicPerformanceMetrics,
   PerformanceMatrixTotals,
 } from '../../services/cloudflarePerformanceService';
+import { BRAND_LOGO_URL } from '../../assets/brandLogo';
 
 export type PerformanceReportViewMode = '1_mechanic' | 'team_wise' | 'all_mechanics';
 
@@ -21,11 +22,7 @@ interface PerformanceA4ReportModalProps {
 }
 
 function getLogoSource(): string {
-  try {
-    return localStorage.getItem('aat_uploaded_logo') || '/logo.png';
-  } catch {
-    return '/logo.png';
-  }
+  return BRAND_LOGO_URL;
 }
 
 function formatGeneratedDate(): string {

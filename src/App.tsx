@@ -1,7 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { LandingView } from './components/LandingView';
 import { LoginView } from './components/LoginView';
-import { DashboardLayout, DashboardViewMode, ActiveModule } from './components/DashboardLayout';
+import {
+  DashboardLayout,
+  DashboardViewMode,
+  ActiveModule,
+  ScreenFlipPhase,
+} from './components/DashboardLayout';
 import { PortalModulesGrid } from './components/PortalModulesGrid';
 import { SearchPortal } from './components/modules/SearchPortal';
 import { AppointmentDesk } from './components/modules/AppointmentDesk';
@@ -10,6 +15,7 @@ import { StaffManagement } from './components/modules/StaffManagement';
 import { AccessControl } from './components/modules/AccessControl';
 import { GarageTrafficStatus } from './components/modules/GarageTrafficStatus';
 import { ServiceQueueManager } from './components/modules/ServiceQueueManager';
+import { GarageAmbientBackground } from './components/GarageAmbientBackground';
 
 import {
   AuthUser,
@@ -58,6 +64,110 @@ export default function App() {
     }
   });
   const [activeModule, setActiveModule] = useState<DashboardViewMode>('grid');
+  const [loginResetKey, setLoginResetKey] = useState(0);
+  const [viewFlipPhase, setViewFlipPhase] = useState<ScreenFlipPhase>('idle');
+  const [moduleFlipPhase, setModuleFlipPhase] = useState<ScreenFlipPhase>('idle');
+  const viewFlipTimerRef = useRef<number | null>(null);
+  const moduleFlipTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (viewFlipTimerRef.current !== null) window.clearTimeout(viewFlipTimerRef.current);
+      if (moduleFlipTimerRef.current !== null) window.clearTimeout(moduleFlipTimerRef.current);
+    };
+  }, []);
+
+  const triggerViewFlip = (
+    nextView: 'landing' | 'login' | 'dashboard',
+    direction: 'forward' | 'back',
+    beforeSwap?: () => void
+  ) => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (viewFlipTimerRef.current !== null) {
+      window.clearTimeout(viewFlipTimerRef.current);
+      viewFlipTimerRef.current = null;
+    }
+
+    if (prefersReduced) {
+      beforeSwap?.();
+      setCurrentView(nextView);
+      setViewFlipPhase('idle');
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    setViewFlipPhase(direction === 'forward' ? 'out-forward' : 'out-back');
+    viewFlipTimerRef.current = window.setTimeout(() => {
+      beforeSwap?.();
+      setCurrentView(nextView);
+      window.scrollTo({ top: 0 });
+      setViewFlipPhase(direction === 'forward' ? 'in-forward' : 'in-back');
+      viewFlipTimerRef.current = window.setTimeout(() => {
+        setViewFlipPhase('idle');
+        viewFlipTimerRef.current = null;
+      }, 360);
+    }, 210);
+  };
+
+  const triggerModuleFlip = (nextMod: DashboardViewMode) => {
+    if (nextMod === activeModule) return;
+    if (nextMod !== 'grid' && currentUser && !isModulePermitted(currentUser, nextMod as ActiveModule)) {
+      return;
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    if (moduleFlipTimerRef.current !== null) {
+      window.clearTimeout(moduleFlipTimerRef.current);
+      moduleFlipTimerRef.current = null;
+    }
+
+    if (prefersReduced) {
+      setActiveModule(nextMod);
+      setModuleFlipPhase('idle');
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    const direction = nextMod === 'grid' ? 'back' : 'forward';
+    setModuleFlipPhase(direction === 'forward' ? 'out-forward' : 'out-back');
+    moduleFlipTimerRef.current = window.setTimeout(() => {
+      setActiveModule(nextMod);
+      window.scrollTo({ top: 0 });
+      setModuleFlipPhase(direction === 'forward' ? 'in-forward' : 'in-back');
+      moduleFlipTimerRef.current = window.setTimeout(() => {
+        setModuleFlipPhase('idle');
+        moduleFlipTimerRef.current = null;
+      }, 360);
+    }, 210);
+  };
+
+  const [isDarkTheme, setIsDarkTheme] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aat_is_dark_theme') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  // Apply & persist Light / Dark theme preference globally
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark-theme', isDarkTheme);
+    try {
+      localStorage.setItem('aat_is_dark_theme', String(isDarkTheme));
+    } catch {
+      // ignore storage errors
+    }
+  }, [isDarkTheme]);
+
+  const handleToggleDarkTheme = () => {
+    setIsDarkTheme((prev) => !prev);
+  };
 
   // Real-time synchronization with Firestore users collection to update permissions live
   useEffect(() => {
@@ -238,22 +348,18 @@ export default function App() {
     saveData('audit_logs', auditLogs);
   }, [auditLogs]);
 
-  // Auth Handlers
+  // Auth Handlers with 3D Screen Flip Transitions
   const handleOpenManagementPortal = () => {
     if (currentUser) {
-      setActiveModule('grid');
-      setCurrentView('dashboard');
+      triggerViewFlip('dashboard', 'forward', () => {
+        setActiveModule('grid');
+      });
     } else {
-      setCurrentView('login');
+      triggerViewFlip('login', 'forward');
     }
   };
 
   const handleLoginSuccess = (user: AuthUser) => {
-    setCurrentUser(user);
-    setActiveModule('grid'); // Default directly to clean PORTAL MODULES GRID on login!
-    setCurrentView('dashboard');
-    
-    // Add audit log
     const newLog: AuditLogItem = {
       id: `log-${Date.now()}`,
       timestamp: new Date().toLocaleString(),
@@ -262,15 +368,34 @@ export default function App() {
       target: 'Portal Modules Grid',
       deviceOrigin: 'Web Management',
     };
-    setAuditLogs((prev) => [newLog, ...prev]);
+
+    triggerViewFlip('dashboard', 'forward', () => {
+      setCurrentUser(user);
+      setActiveModule('grid');
+      setAuditLogs((prev) => [newLog, ...prev]);
+    });
   };
 
   const handleLogout = () => {
     signOutFirebaseAuth().catch(() => {});
-    localStorage.removeItem('aat_current_auth_user');
-    setCurrentUser(null);
-    setActiveModule('grid');
-    setCurrentView('landing');
+    const clearSession = () => {
+      try {
+        localStorage.removeItem('aat_current_auth_user');
+        localStorage.removeItem('aat_remember_user');
+        sessionStorage.clear();
+      } catch {
+        // ignore storage errors
+      }
+      setCurrentUser(null);
+      setActiveModule('grid');
+      setLoginResetKey((prev) => prev + 1);
+    };
+
+    if (currentView !== 'landing') {
+      triggerViewFlip('landing', 'back', clearSession);
+    } else {
+      clearSession();
+    }
   };
 
   // Appointment Handlers
@@ -396,59 +521,76 @@ export default function App() {
 
   const activeBaysCount = bays.filter((b) => b.status === 'Occupied').length;
 
+  const viewFlipClass =
+    viewFlipPhase === 'out-forward'
+      ? 'animate-screen-flip-out-forward'
+      : viewFlipPhase === 'in-forward'
+      ? 'animate-screen-flip-in-forward'
+      : viewFlipPhase === 'out-back'
+      ? 'animate-screen-flip-out-back'
+      : viewFlipPhase === 'in-back'
+      ? 'animate-screen-flip-in-back'
+      : '';
+
   return (
-    <div className="min-h-screen bg-neutral-50 font-sans text-neutral-900">
-      {/* View 1: Website Landing View */}
-      {currentView === 'landing' && (
-        <LandingView
-          onOpenManagementPortal={handleOpenManagementPortal}
-          activeBaysCount={activeBaysCount}
-          queueCount={queueItems.length}
-          appointmentsCount={appointments.length}
-        />
-      )}
-
-      {/* View 2: Management Portal Access (Login) */}
-      {currentView === 'login' && (
-        <LoginView
-          onLoginSuccess={handleLoginSuccess}
-          onBackToHome={() => setCurrentView('landing')}
-        />
-      )}
-
-      {/* View 3: Logged-in Management Dashboard */}
-      {currentView === 'dashboard' && currentUser && (
-        <DashboardLayout
-          user={currentUser}
-          activeModule={activeModule}
-          onSelectModule={(mod: DashboardViewMode) => {
-            if (mod === 'grid' || isModulePermitted(currentUser, mod as ActiveModule)) {
-              setActiveModule(mod);
-            }
-          }}
-          onLogout={handleLogout}
-        >
-          {/* Home View: PORTAL MODULES GRID (Clean 2-column modules grid matching screenshot) */}
-          {activeModule === 'grid' && (
-            <PortalModulesGrid 
-              user={currentUser}
-              onSelectModule={(mod: ActiveModule) => {
-                if (isModulePermitted(currentUser, mod)) {
-                  setActiveModule(mod);
-                }
-              }} 
+    <div
+      className={`min-h-screen font-sans relative ${
+        isDarkTheme ? 'bg-neutral-950 text-neutral-100' : 'bg-white text-neutral-900'
+      }`}
+    >
+      <GarageAmbientBackground isDarkTheme={isDarkTheme} />
+      <div className={viewFlipPhase !== 'idle' ? 'screen-flip-stage overflow-x-hidden' : ''}>
+        <div className={viewFlipClass}>
+          {/* View 1: Website Landing View */}
+          {currentView === 'landing' && (
+            <LandingView
+              onOpenManagementPortal={handleOpenManagementPortal}
+              isDarkTheme={isDarkTheme}
+              onToggleDarkTheme={handleToggleDarkTheme}
+              onExitToRoleSelection={handleLogout}
+              activeBaysCount={activeBaysCount}
+              queueCount={queueItems.length}
+              appointmentsCount={appointments.length}
             />
           )}
 
-          {/* Module 1: Search Portal (سرچ پورٹل) */}
-          {activeModule === 'search' && (
-            <SearchPortal
-              vehicles={vehicles}
-              queueItems={queueItems}
-              user={currentUser}
-              onBackToGrid={() => setActiveModule('grid')}
+          {/* View 2: Management Portal Access (Login) */}
+          {currentView === 'login' && (
+            <LoginView
+              key={loginResetKey}
+              onLoginSuccess={handleLoginSuccess}
+              onBackToHome={() => triggerViewFlip('landing', 'back')}
             />
           )}
+
+          {/* View 3: Logged-in Management Dashboard */}
+          {currentView === 'dashboard' && currentUser && (
+            <DashboardLayout
+              user={currentUser}
+              activeModule={activeModule}
+              onSelectModule={triggerModuleFlip}
+              onLogout={handleLogout}
+              isDarkTheme={isDarkTheme}
+              onToggleDarkTheme={handleToggleDarkTheme}
+              moduleFlipPhase={moduleFlipPhase}
+            >
+              {/* Home View: PORTAL MODULES GRID */}
+              {activeModule === 'grid' && (
+                <PortalModulesGrid
+                  user={currentUser}
+                  onSelectModule={(mod: ActiveModule) => triggerModuleFlip(mod)}
+                />
+              )}
+
+              {/* Module 1: Search Portal (سرچ پورٹل) */}
+              {activeModule === 'search' && (
+                <SearchPortal
+                  vehicles={vehicles}
+                  queueItems={queueItems}
+                  user={currentUser}
+                  onBackToGrid={() => triggerModuleFlip('grid')}
+                />
+              )}
 
           {/* Module 2: Appointment desk (اپوائنٹمنٹ ڈیسک) */}
           {activeModule === 'appointments' && (
@@ -494,8 +636,10 @@ export default function App() {
               onAddJobCard={handleAddJobCard}
             />
           )}
-        </DashboardLayout>
-      )}
+            </DashboardLayout>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
