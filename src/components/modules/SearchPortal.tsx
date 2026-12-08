@@ -1152,13 +1152,53 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       );
     }
 
-    // Extract columns in the exact order received from Cloudflare API
+    // Strict fixed columns for Without Parts & With Parts; dynamic schema for Tyre
+    const WITHOUT_PARTS_COLS: { key: string; label: string; fallbacks?: string[] }[] = [
+      { key: 'service_date', label: 'Service Date', fallbacks: ['serviceDate', 'date_of_service', 'date'] },
+      { key: 'talabat_id', label: 'Talabat ID', fallbacks: ['talabatId'] },
+      { key: 'km_run', label: 'KM Run', fallbacks: ['kmRun', 'kilometer', 'odometer', 'km'] },
+      { key: 'job_card', label: 'Job Card', fallbacks: ['jobCard'] },
+      { key: 'job_done', label: 'Job Done', fallbacks: ['jobDone'] },
+      { key: 'service_type', label: 'Service Type', fallbacks: ['serviceType'] },
+      { key: 'mechanic_name', label: 'Mechanic Name', fallbacks: ['mechanicName', 'mechanic', 'technician'] },
+      { key: 'bike_number', label: 'Bike No.', fallbacks: ['bikeNumber'] },
+    ];
+
+    const WITH_PARTS_COLS: { key: string; label: string; fallbacks?: string[] }[] = [
+      { key: 'vch_date', label: 'Voucher Date', fallbacks: ['vchDate', 'voucher_date', 'date_of_service', 'service_date', 'date'] },
+      { key: 'vch_no', label: 'Voucher Number', fallbacks: ['vchNo', 'voucher_no', 'voucher_number', 'voucherNo'] },
+      { key: 'item_name', label: 'Item Name', fallbacks: ['itemName'] },
+      { key: 'sku_no', label: 'SKU No.', fallbacks: ['skuNo', 'sku'] },
+      { key: 'mechanic_name', label: 'Mechanic Name', fallbacks: ['mechanicName', 'mechanic', 'technician'] },
+      { key: 'bike_number', label: 'Bike No.', fallbacks: ['bikeNumber'] },
+    ];
+
     const sampleRecord = displayedRecords[0];
-    const rawKeys = Object.keys(sampleRecord);
-    const visibleColumns = rawKeys.filter((k) => {
-      if (k === 'created_at' || k === 'id' || k === 'sheet_row') return false;
-      return true;
-    });
+    const columnsToRender: { key: string; label: string; fallbacks?: string[] }[] =
+      categoryKey === 'bikes_visit'
+        ? WITHOUT_PARTS_COLS
+        : categoryKey === 'exported_reports'
+        ? WITH_PARTS_COLS
+        : Object.keys(sampleRecord)
+            .filter((k) => k !== 'created_at' && k !== 'id' && k !== 'sheet_row')
+            .map((k) => ({ key: k, label: getColumnHeader(k) }));
+
+    const getCellRawValue = (
+      row: CloudflareHistoryRecord,
+      col: { key: string; fallbacks?: string[] }
+    ) => {
+      if (row[col.key] !== undefined && row[col.key] !== null && row[col.key] !== '') {
+        return row[col.key];
+      }
+      if (col.fallbacks) {
+        for (const fb of col.fallbacks) {
+          if (row[fb] !== undefined && row[fb] !== null && row[fb] !== '') {
+            return row[fb];
+          }
+        }
+      }
+      return undefined;
+    };
 
     return (
       <div className="w-full pb-16">
@@ -1189,12 +1229,12 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
           <table className="w-full min-w-[700px] text-left border-collapse">
             <thead>
               <tr className="border-b border-neutral-100">
-                {visibleColumns.map((col) => (
+                {columnsToRender.map((col) => (
                   <th
-                    key={col}
+                    key={col.key}
                     className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap"
                   >
-                    <div>{getColumnHeader(col)}</div>
+                    <div>{col.label}</div>
                   </th>
                 ))}
               </tr>
@@ -1202,12 +1242,12 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
             <tbody className="divide-y divide-neutral-100/70">
               {displayedRecords.map((row, idx) => (
                 <tr key={idx} className="hover:bg-neutral-50/60 transition-colors">
-                  {visibleColumns.map((col) => (
+                  {columnsToRender.map((col) => (
                     <td
-                      key={col}
+                      key={col.key}
                       className="py-3 px-3 sm:px-4 text-xs sm:text-sm font-normal text-neutral-800 whitespace-nowrap"
                     >
-                      {formatCellValue(col, row[col])}
+                      {formatCellValue(col.key, getCellRawValue(row, col))}
                     </td>
                   ))}
                 </tr>
