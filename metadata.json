@@ -1,0 +1,7 @@
+{
+  "name": "Advance Auto Motor Trading",
+  "description": "Reliable motorcycle servicing, oil life tracking, and seamless slot bookings. Enterprise garage management portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

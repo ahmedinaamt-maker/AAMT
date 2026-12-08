@@ -1,0 +1,408 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* Custom scrollbar for dense data views on laptop and smooth touch scrolling on iPhone */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(24, 24, 27, 0.6);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(63, 63, 70, 0.8);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(113, 113, 122, 0.9);
+}
+
+/* TV Display 3D Flip, Transitions and Equalizer Animations */
+@keyframes tv-flip-in {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(60deg) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes tv-flip-out {
+  0% {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(-60deg) scale(0.94);
+  }
+}
+
+@keyframes tv-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateX(45px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes tv-slide-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-45px) scale(0.98);
+  }
+}
+
+@keyframes tv-morph-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes tv-morph-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+    filter: blur(4px);
+  }
+}
+
+@keyframes eq-dance-1 {
+  0%, 100% { height: 6px; }
+  50% { height: 24px; }
+}
+@keyframes eq-dance-2 {
+  0%, 100% { height: 18px; }
+  50% { height: 8px; }
+}
+@keyframes eq-dance-3 {
+  0%, 100% { height: 10px; }
+  50% { height: 28px; }
+}
+@keyframes eq-dance-4 {
+  0%, 100% { height: 22px; }
+  50% { height: 12px; }
+}
+@keyframes eq-dance-5 {
+  0%, 100% { height: 8px; }
+  50% { height: 26px; }
+}
+
+@keyframes shockwave-emerald {
+  0% {
+    transform: scale(0.5);
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.9);
+  }
+  70% {
+    transform: scale(1.6);
+    opacity: 0.5;
+    box-shadow: 0 0 50px 30px rgba(16, 185, 129, 0.4);
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+    box-shadow: 0 0 90px 60px rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes shockwave-cyan {
+  0% {
+    transform: scale(0.5);
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.9);
+  }
+  70% {
+    transform: scale(1.6);
+    opacity: 0.5;
+    box-shadow: 0 0 50px 30px rgba(6, 182, 212, 0.4);
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+    box-shadow: 0 0 90px 60px rgba(6, 182, 212, 0);
+  }
+}
+
+@keyframes shockwave-rose {
+  0% {
+    transform: scale(0.5);
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.9);
+  }
+  70% {
+    transform: scale(1.6);
+    opacity: 0.5;
+    box-shadow: 0 0 50px 30px rgba(225, 29, 72, 0.4);
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+    box-shadow: 0 0 90px 60px rgba(225, 29, 72, 0);
+  }
+}
+
+@keyframes breathing-pulse {
+  0%, 100% {
+    transform: translateY(0) scale(1.2);
+  }
+  50% {
+    transform: translateY(0) scale(1.26);
+  }
+}
+
+/* 3D Button Flip for Admin <-> TV screen transitions and view mode switches */
+@keyframes button-coin-flip {
+  0% {
+    transform: perspective(600px) rotateY(0deg) scale(1);
+  }
+  50% {
+    transform: perspective(600px) rotateY(180deg) scale(1.15);
+  }
+  100% {
+    transform: perspective(600px) rotateY(360deg) scale(1);
+  }
+}
+
+@keyframes button-flip-in {
+  0% {
+    opacity: 0.2;
+    transform: perspective(600px) rotateY(-180deg) scale(0.85);
+  }
+  60% {
+    transform: perspective(600px) rotateY(18deg) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(600px) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes button-flip-exit {
+  0% {
+    opacity: 1;
+    transform: perspective(600px) rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0.4;
+    transform: perspective(600px) rotateY(180deg) scale(0.85);
+  }
+}
+
+.animate-btn-flip {
+  animation: button-coin-flip 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.animate-btn-flip-in {
+  animation: button-flip-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.animate-btn-flip-exit {
+  animation: button-flip-exit 0.26s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+/* 3D Dashboard Flip Transitions (Service Queue Manager <-> YouTube TV Playlist) */
+.dashboard-flip-stage {
+  perspective: 2200px;
+}
+
+@keyframes dashboard-flip-out-forward {
+  0% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0.12;
+    transform: rotateY(90deg) scale(0.96);
+  }
+}
+
+@keyframes dashboard-flip-in-forward {
+  0% {
+    opacity: 0.12;
+    transform: rotateY(-90deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes dashboard-flip-out-back {
+  0% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+  100% {
+    opacity: 0.12;
+    transform: rotateY(-90deg) scale(0.96);
+  }
+}
+
+@keyframes dashboard-flip-in-back {
+  0% {
+    opacity: 0.12;
+    transform: rotateY(90deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) scale(1);
+  }
+}
+
+.animate-dashboard-flip-out-forward {
+  transform-origin: center top;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: dashboard-flip-out-forward 0.26s cubic-bezier(0.4, 0, 0.75, 0.25) forwards;
+}
+
+.animate-dashboard-flip-in-forward {
+  transform-origin: center top;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: dashboard-flip-in-forward 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-dashboard-flip-out-back {
+  transform-origin: center top;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: dashboard-flip-out-back 0.26s cubic-bezier(0.4, 0, 0.75, 0.25) forwards;
+}
+
+.animate-dashboard-flip-in-back {
+  transform-origin: center top;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+  animation: dashboard-flip-in-back 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Portal Module Card Live Cursor Animations (active on hover) */
+@keyframes module-live-float {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+
+@keyframes module-live-rev {
+  0%, 100% {
+    transform: rotate(-8deg) scale(1.06);
+  }
+  50% {
+    transform: rotate(10deg) scale(1.1);
+  }
+}
+
+@keyframes module-live-radar {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.65;
+  }
+  75%, 100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.group:hover .module-live-icon {
+  animation: module-live-float 1.6s ease-in-out infinite;
+}
+
+.group:hover .module-live-rev {
+  animation: module-live-rev 1.3s ease-in-out infinite;
+}
+
+.group:hover .module-live-ring {
+  animation: module-live-radar 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* ============================================================================ */
+/* A4 Form Report Print Layout (Advance Auto Motor Trading Performance Export)  */
+/* ============================================================================ */
+@page {
+  size: A4 portrait;
+  margin: 8mm 10mm;
+}
+
+@media screen {
+  #a4-performance-print-portal {
+    display: none;
+  }
+}
+
+@media print {
+  body.printing-a4-report {
+    background: #ffffff !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.printing-a4-report > *:not(#a4-performance-print-portal) {
+    display: none !important;
+  }
+
+  body.printing-a4-report #a4-performance-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .a4-watermark-print-fixed {
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    pointer-events: none !important;
+    z-index: 0 !important;
+  }
+
+  .a4-form-table thead {
+    display: table-header-group;
+  }
+
+  .a4-form-table tr,
+  .a4-no-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
