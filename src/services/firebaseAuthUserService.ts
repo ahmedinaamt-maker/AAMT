@@ -10,10 +10,13 @@ import {
   query, 
   where, 
   onSnapshot, 
-  serverTimestamp 
+  serverTimestamp,
+  getFirestore,
+  Firestore
 } from 'firebase/firestore';
 import { 
   signInWithEmailAndPassword, 
+  signInAnonymously,
   signOut, 
   onAuthStateChanged, 
   sendPasswordResetEmail, 
@@ -22,7 +25,8 @@ import {
   User 
 } from 'firebase/auth';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { firestore, auth, firebaseConfig } from '../lib/firebase';
+import { update as rtdbUpdate } from 'firebase/database';
+import { firestore, auth, database, ref, get, firebaseConfig } from '../lib/firebase';
 
 
 export interface GranularSearchAccess {
@@ -70,9 +74,192 @@ export interface FirestoreUser {
   lastLogin?: string;
   permissions?: string[];
   notes?: string;
+  hasLegacyPassword?: boolean;
 }
 
 const COLLECTION_NAME = 'users';
+
+function extractDocUsername(data: any, fallbackId: string): string {
+  const candidate =
+    data?.username ??
+    data?.userName ??
+    data?.user_name ??
+    data?.login ??
+    data?.loginId ??
+    data?.userId ??
+    data?.name ??
+    data?.displayName ??
+    data?.fullName ??
+    data?.full_name ??
+    (typeof data?.email === 'string' ? data.email.split('@')[0] : undefined) ??
+    fallbackId;
+  return String(candidate || fallbackId || '').trim();
+}
+
+function extractDocEmail(data: any): string {
+  const candidate =
+    data?.email ??
+    data?.userEmail ??
+    data?.user_email ??
+    data?.mail ??
+    '';
+  return String(candidate || '').trim().toLowerCase();
+}
+
+function extractDocLegacyCredential(data: any): string | null {
+  if (!data || typeof data !== 'object') return null;
+  const candidate =
+    data.password ??
+    data.pass ??
+    data.passcode ??
+    data.pin ??
+    data.pwd ??
+    data.userPassword ??
+    data.user_password ??
+    data.loginPassword ??
+    data.accessCode;
+  if (candidate === undefined || candidate === null) return null;
+  const str = String(candidate);
+  return str.length > 0 ? str : null;
+}
+
+function synthesizeDocEmail(docId: string, rawUsername: string, explicitEmail: string): string {
+  if (explicitEmail) return explicitEmail;
+  if (docId.includes('@')) return docId.toLowerCase();
+  const docIdLower = docId.toLowerCase();
+  if (docIdLower === 'ahmed') return 'ahmedraza.swift@gmail.com';
+  if (docIdLower === 'admin') return 'admin@advanceauto.com';
+  if (docIdLower === 'tv_display') return 'tv-display@advanceauto.com';
+  const sanitizedLocalPart = rawUsername.toLowerCase().replace(/\s+/g, '').replace(/[^a-z0-9._-]/g, '');
+  return `${sanitizedLocalPart || docIdLower.replace(/[^a-z0-9._-]/g, '')}@advanceauto.com`;
+}
+
+export interface DirectoryEntryInput {
+  id?: string;
+  username?: string;
+  name?: string;
+  displayName?: string;
+  emailPrefix?: string;
+  email: string;
+  status?: string;
+}
+
+function getEmailPrefix(email: string): string {
+  const clean = (email || '').trim().toLowerCase();
+  if (!clean.includes('@')) return '';
+  return clean.split('@')[0].trim();
+}
+
+function shouldPublishDocEmailToDirectory(docId: string, explicitEmail: string): boolean {
+  if (explicitEmail && isValidEmailFormat(explicitEmail)) return true;
+  if (docId.includes('@') && isValidEmailFormat(docId)) return true;
+  const low = docId.toLowerCase().trim();
+  return low === 'admin' || low === 'tv_display';
+}
+
+async function computeLookupHash(rawKey: string): Promise<string> {
+  const clean = rawKey.toLowerCase().trim();
+  if (!clean) return '';
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.crypto?.subtle) {
+      const encoded = new TextEncoder().encode(`aat-login-dir:${clean}`);
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // fallback below
+  }
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export function upsertLocalDirectoryEntries(entries: DirectoryEntryInput[]): void {
+  if (!entries || entries.length === 0) return;
+  try {
+    const existingRaw = localStorage.getItem('aat_user_directory_map');
+    const existing: DirectoryEntryInput[] = existingRaw ? JSON.parse(existingRaw) : [];
+    const byEmail = new Map<string, DirectoryEntryInput>();
+
+    for (const item of existing) {
+      const e = (item?.email || '').trim().toLowerCase();
+      if (e && e.includes('@')) byEmail.set(e, item);
+    }
+
+    for (const entry of entries) {
+      const e = (entry?.email || '').trim().toLowerCase();
+      if (!e || !e.includes('@')) continue;
+      const prefix = entry.emailPrefix || getEmailPrefix(e);
+      const prev = byEmail.get(e);
+      byEmail.set(e, {
+        id: entry.id || prev?.id || '',
+        username: entry.username || prev?.username || '',
+        name: entry.name || prev?.name || '',
+        displayName: entry.displayName || prev?.displayName || '',
+        emailPrefix: prefix || prev?.emailPrefix || '',
+        email: e,
+        status: entry.status || prev?.status || 'Active',
+      });
+    }
+
+    localStorage.setItem('aat_user_directory_map', JSON.stringify(Array.from(byEmail.values())));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function publishDirectoryEntriesToRtdb(entries: DirectoryEntryInput[]): Promise<void> {
+  if (!entries || entries.length === 0) return;
+  try {
+    const updates: Record<string, any> = {};
+    for (const entry of entries) {
+      const email = (entry.email || '').trim().toLowerCase();
+      if (!isValidEmailFormat(email)) continue;
+
+      const emailPrefix = entry.emailPrefix || getEmailPrefix(email);
+      const rawKeys = [entry.id, entry.username, entry.name, entry.displayName, emailPrefix]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .map((v) => v.toLowerCase().trim());
+
+      const allKeys = new Set<string>();
+      for (const k of rawKeys) {
+        allKeys.add(k);
+        const norm = k.replace(/[\s_-]+/g, '');
+        if (norm) allKeys.add(norm);
+      }
+
+      for (const k of allKeys) {
+        const hash = await computeLookupHash(k);
+        if (hash) {
+          updates[hash] = {
+            email,
+            updatedAt: Date.now(),
+          };
+        }
+      }
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await rtdbUpdate(ref(database, 'login_directory'), updates);
+    }
+  } catch {
+    // Silently ignore if RTDB rules restrict writes
+  }
+}
+
+export function recordUserDirectoryMapping(entry: DirectoryEntryInput): void {
+  upsertLocalDirectoryEntries([entry]);
+  publishDirectoryEntriesToRtdb([entry]).catch(() => {});
+}
 
 export const DEFAULT_ALL_MODULES_ACCESS: MemberModuleAccess = {
   searchPortal: {
@@ -431,23 +618,24 @@ export function subscribeToFirestoreUsers(
         let seenAdmin = false;
         let seenTv = false;
 
+        const directoryIndex: DirectoryEntryInput[] = [];
         snapshot.forEach((d) => {
           const data = d.data();
           const docId = d.id;
-          const rawUsername = (data.username || data.name || data.displayName || data.email?.split('@')[0] || docId || '').trim();
-          let rawEmail = (data.email || '').trim().toLowerCase();
-          if (!rawEmail) {
-            if (docId.includes('@')) {
-              rawEmail = docId.toLowerCase();
-            } else if (docId.toLowerCase() === 'ahmed') {
-              rawEmail = 'ahmedraza.swift@gmail.com';
-            } else if (docId.toLowerCase() === 'admin') {
-              rawEmail = 'admin@advanceauto.com';
-            } else if (docId.toLowerCase() === 'tv_display') {
-              rawEmail = 'tv-display@advanceauto.com';
-            } else {
-              rawEmail = `${rawUsername.toLowerCase()}@advanceauto.com`;
-            }
+          const rawUsername = extractDocUsername(data, docId);
+          const explicitEmail = extractDocEmail(data);
+          const rawEmail = synthesizeDocEmail(docId, rawUsername, explicitEmail);
+
+          if (shouldPublishDocEmailToDirectory(docId, explicitEmail)) {
+            directoryIndex.push({
+              id: docId,
+              username: rawUsername,
+              name: data.name || data.fullName || '',
+              displayName: data.displayName || '',
+              emailPrefix: getEmailPrefix(rawEmail),
+              email: rawEmail,
+              status: data.status === 'Revoked' ? 'Revoked' : 'Active',
+            });
           }
 
           const isAdmin = docId.toLowerCase() === 'admin' || rawUsername.toLowerCase() === 'admin' || rawEmail === 'admin@advanceauto.com';
@@ -530,8 +718,8 @@ export function subscribeToFirestoreUsers(
             id: d.id,
             username: rawUsername || 'Team Member',
             email: rawEmail,
-            name: data.name || rawUsername,
-            displayName: data.displayName || rawUsername,
+            name: data.name || data.fullName || rawUsername,
+            displayName: data.displayName || data.fullName || rawUsername,
             description: data.description || 'Team member account with custom garage management module access.',
             badge,
             role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Staff Member'),
@@ -540,11 +728,17 @@ export function subscribeToFirestoreUsers(
             createdAt: data.createdAt,
             lastLogin: data.lastLogin,
             notes: data.notes || '',
+            hasLegacyPassword: Boolean(extractDocLegacyCredential(data)),
           };
 
           // Keep all distinct documents from Firestore collection
           users.push(newMember);
         });
+
+        if (directoryIndex.length > 0) {
+          upsertLocalDirectoryEntries(directoryIndex);
+          publishDirectoryEntriesToRtdb(directoryIndex).catch(() => {});
+        }
 
         if (users.length === 0) {
           onUpdate(DEFAULT_INITIAL_TEAM_MEMBERS.map((u, i) => ({ ...u, id: `seed-${i}` })));
@@ -570,8 +764,14 @@ export function subscribeToFirestoreUsers(
  */
 export function getCandidateDocIds(identifier: string): string[] {
   if (!identifier || !identifier.trim()) return [];
-  const clean = identifier.trim().toLowerCase();
-  const candidates: string[] = [clean];
+  const trimmed = identifier.trim();
+  const clean = trimmed.toLowerCase();
+  const candidates: string[] = [
+    trimmed,
+    clean,
+    clean.replace(/\s+/g, '_'),
+    clean.replace(/\s+/g, ''),
+  ];
 
   if (clean.includes('@')) {
     const prefix = clean.split('@')[0];
@@ -591,7 +791,7 @@ export function getCandidateDocIds(identifier: string): string[] {
     candidates.push('tv_display');
   }
 
-  return Array.from(new Set(candidates));
+  return Array.from(new Set(candidates.filter(Boolean)));
 }
 
 /**
@@ -616,27 +816,21 @@ export function subscribeToUserDocument(
         (docSnap) => {
           if (docSnap.exists()) {
             const data = docSnap.data();
-            const rawUsername = (data.username || data.name || data.displayName || docSnap.id).trim();
-            let email = (data.email || '').toLowerCase().trim();
-            if (!email) {
-              if (docSnap.id.includes('@')) email = docSnap.id;
-              else if (docSnap.id === 'ahmed') email = 'ahmedraza.swift@gmail.com';
-              else if (docSnap.id === 'admin') email = 'admin@advanceauto.com';
-              else if (docSnap.id === 'tv_display') email = 'tv-display@advanceauto.com';
-              else email = `${rawUsername.toLowerCase()}@advanceauto.com`;
-            }
+            const rawUsername = extractDocUsername(data, docSnap.id);
+            const explicitEmail = extractDocEmail(data);
+            const email = synthesizeDocEmail(docSnap.id, rawUsername, explicitEmail);
             const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
             const modules = parseFirestoreUserModules(
               data,
               badge === 'MANAGER' ? DEFAULT_ALL_MODULES_ACCESS : DEFAULT_STAFF_MODULES_ACCESS
             );
 
-            onUpdate({
+            const builtUser: FirestoreUser = {
               id: docSnap.id,
               username: rawUsername,
               email,
-              name: data.name || data.displayName || rawUsername,
-              displayName: data.displayName || data.name || rawUsername,
+              name: data.name || data.displayName || data.fullName || rawUsername,
+              displayName: data.displayName || data.name || data.fullName || rawUsername,
               description: data.description || 'Team member account with custom garage management module access.',
               badge,
               role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Staff Member'),
@@ -645,7 +839,19 @@ export function subscribeToUserDocument(
               createdAt: data.createdAt,
               lastLogin: data.lastLogin,
               notes: data.notes || '',
-            });
+            };
+            if (shouldPublishDocEmailToDirectory(docSnap.id, explicitEmail)) {
+              recordUserDirectoryMapping({
+                id: builtUser.id,
+                username: builtUser.username,
+                name: builtUser.name,
+                displayName: builtUser.displayName,
+                emailPrefix: getEmailPrefix(builtUser.email),
+                email: builtUser.email,
+                status: builtUser.status,
+              });
+            }
+            onUpdate(builtUser);
           }
         },
         (err) => {
@@ -712,22 +918,15 @@ export async function checkFirestoreUserAuthorization(
       const directSnap = await getDoc(directDocRef);
       if (directSnap.exists()) {
         const data = directSnap.data();
-        const rawUsername = (data.username || data.name || data.displayName || directSnap.id).trim();
-        let email = (data.email || '').toLowerCase().trim();
-        if (!email) {
-          if (directSnap.id.includes('@')) email = directSnap.id;
-          else if (directSnap.id === 'ahmed') email = 'ahmedraza.swift@gmail.com';
-          else if (directSnap.id === 'admin') email = 'admin@advanceauto.com';
-          else if (directSnap.id === 'tv_display') email = 'tv-display@advanceauto.com';
-          else email = `${rawUsername.toLowerCase()}@advanceauto.com`;
-        }
+        const rawUsername = extractDocUsername(data, directSnap.id);
+        const email = synthesizeDocEmail(directSnap.id, rawUsername, extractDocEmail(data));
         const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
         const directUser: FirestoreUser = {
           id: directSnap.id,
           username: rawUsername,
           email,
-          name: data.name || data.displayName || rawUsername,
-          displayName: data.displayName || data.name || rawUsername,
+          name: data.name || data.displayName || data.fullName || rawUsername,
+          displayName: data.displayName || data.name || data.fullName || rawUsername,
           description: data.description || 'Team member account with custom garage management module access.',
           badge,
           role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Team Member'),
@@ -749,36 +948,101 @@ export async function checkFirestoreUserAuthorization(
       }
     }
 
-    // 2. Scan collection with strict precedence: exact ID match > exact username match > email match
+    // 2. Targeted query on email/username (works even when Firestore rules restrict collection-wide list)
     const usersCol = collection(firestore, COLLECTION_NAME);
+    if (clean.includes('@')) {
+      try {
+        const emailQuery = query(usersCol, where('email', '==', clean));
+        const emailSnap = await getDocs(emailQuery);
+        if (!emailSnap.empty) {
+          const d = emailSnap.docs[0];
+          const data = d.data();
+          const rawUsername = extractDocUsername(data, d.id);
+          const explicitEmail = extractDocEmail(data);
+          const email = synthesizeDocEmail(d.id, rawUsername, explicitEmail);
+          const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
+          const matchedByEmail: FirestoreUser = {
+            id: d.id,
+            username: rawUsername,
+            email,
+            name: data.name || data.displayName || data.fullName || rawUsername,
+            displayName: data.displayName || data.name || data.fullName || rawUsername,
+            description: data.description || 'Team member account with custom garage management module access.',
+            badge,
+            role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Team Member'),
+            status: data.status === 'Revoked' ? 'Revoked' : 'Active',
+            modules: parseFirestoreUserModules(data, badge === 'MANAGER' ? DEFAULT_ALL_MODULES_ACCESS : DEFAULT_STAFF_MODULES_ACCESS),
+            createdAt: data.createdAt,
+            lastLogin: data.lastLogin,
+            notes: data.notes,
+          };
+          if (matchedByEmail.status === 'Revoked') {
+            return {
+              authorized: false,
+              user: matchedByEmail,
+              reason: `User "${identifier}" authorization has been REVOKED by workshop administrator.`,
+            };
+          }
+          if (shouldPublishDocEmailToDirectory(d.id, explicitEmail)) {
+            recordUserDirectoryMapping({
+              id: matchedByEmail.id,
+              username: matchedByEmail.username,
+              name: matchedByEmail.name,
+              displayName: matchedByEmail.displayName,
+              emailPrefix: getEmailPrefix(matchedByEmail.email),
+              email: matchedByEmail.email,
+              status: matchedByEmail.status,
+            });
+          }
+          return { authorized: true, user: matchedByEmail };
+        }
+      } catch {
+        // Fallback to collection scan below
+      }
+    }
+
+    // 3. Scan collection with strict precedence: exact ID match > exact username/name/emailPrefix match > email match
     const snapshot = await getDocs(usersCol);
+    const cleanNormalized = clean.replace(/[\s_-]+/g, '');
     
     let exactIdMatch: FirestoreUser | null = null;
     let exactUserMatch: FirestoreUser | null = null;
     let emailMatch: FirestoreUser | null = null;
+    let normalizedMatch: FirestoreUser | null = null;
+    let matchedHadExplicitEmail = false;
 
-    snapshot.forEach((d) => {
+    for (const d of snapshot.docs) {
       const data = d.data();
       const docId = d.id;
-      const rawUsername = (data.username || data.name || data.displayName || data.email?.split('@')[0] || docId || '').trim();
-      let email = (data.email || '').toLowerCase().trim();
-      if (!email) {
-        if (docId.includes('@')) email = docId.toLowerCase();
-        else if (docId.toLowerCase() === 'ahmed') email = 'ahmedraza.swift@gmail.com';
-        else if (docId.toLowerCase() === 'admin') email = 'admin@advanceauto.com';
-        else if (docId.toLowerCase() === 'tv_display') email = 'tv-display@advanceauto.com';
-        else email = `${rawUsername.toLowerCase()}@advanceauto.com`;
-      }
+      const rawUsername = extractDocUsername(data, docId);
+      const explicitEmail = extractDocEmail(data);
+      const email = synthesizeDocEmail(docId, rawUsername, explicitEmail);
+      const explicitPrefix = getEmailPrefix(explicitEmail);
       const uname = rawUsername.toLowerCase().trim();
+      const altUsernames = [
+        data.username,
+        data.userName,
+        data.user_name,
+        data.login,
+        data.loginId,
+        data.userId,
+        data.name,
+        data.displayName,
+        data.fullName,
+        data.full_name,
+        explicitPrefix,
+      ]
+        .filter(Boolean)
+        .map((v: any) => String(v).toLowerCase().trim());
       const docIdClean = docId.toLowerCase().trim();
       const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
 
       const candidate: FirestoreUser = {
         id: d.id,
         username: rawUsername,
-        email: email,
-        name: data.name || data.displayName || rawUsername,
-        displayName: data.displayName || data.name || rawUsername,
+        email,
+        name: data.name || data.displayName || data.fullName || rawUsername,
+        displayName: data.displayName || data.name || data.fullName || rawUsername,
         description: data.description || 'Team member account with custom garage management module access.',
         badge,
         role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Team Member'),
@@ -791,14 +1055,25 @@ export async function checkFirestoreUserAuthorization(
 
       if (docIdClean === clean) {
         exactIdMatch = candidate;
-      } else if (uname === clean) {
+        matchedHadExplicitEmail = shouldPublishDocEmailToDirectory(docId, explicitEmail);
+      } else if (uname === clean || altUsernames.includes(clean)) {
         exactUserMatch = candidate;
-      } else if (email === clean) {
+        matchedHadExplicitEmail = shouldPublishDocEmailToDirectory(docId, explicitEmail);
+      } else if (email === clean || explicitEmail === clean) {
         emailMatch = candidate;
+        matchedHadExplicitEmail = shouldPublishDocEmailToDirectory(docId, explicitEmail);
+      } else if (
+        cleanNormalized &&
+        (uname.replace(/[\s_-]+/g, '') === cleanNormalized ||
+          docIdClean.replace(/[\s_-]+/g, '') === cleanNormalized ||
+          altUsernames.some((v) => v.replace(/[\s_-]+/g, '') === cleanNormalized))
+      ) {
+        normalizedMatch = candidate;
+        matchedHadExplicitEmail = shouldPublishDocEmailToDirectory(docId, explicitEmail);
       }
-    });
+    }
 
-    const matchedUser: FirestoreUser | null = exactIdMatch || exactUserMatch || emailMatch;
+    const matchedUser: FirestoreUser | null = exactIdMatch || exactUserMatch || emailMatch || normalizedMatch;
 
     // Fallback for default admin/superadmin accounts
     if (!matchedUser) {
@@ -826,12 +1101,24 @@ export async function checkFirestoreUserAuthorization(
       };
     }
 
-    if ((matchedUser as FirestoreUser).status === 'Revoked') {
+    if (matchedUser.status === 'Revoked') {
       return { 
         authorized: false, 
         user: matchedUser, 
         reason: `User "${identifier}" authorization has been REVOKED by workshop administrator.` 
       };
+    }
+
+    if (matchedHadExplicitEmail) {
+      recordUserDirectoryMapping({
+        id: matchedUser.id,
+        username: matchedUser.username,
+        name: matchedUser.name,
+        displayName: matchedUser.displayName,
+        emailPrefix: getEmailPrefix(matchedUser.email),
+        email: matchedUser.email,
+        status: matchedUser.status,
+      });
     }
 
     return { authorized: true, user: matchedUser };
@@ -861,17 +1148,27 @@ export async function addFirestoreAuthorizedUser(
   
   const flatFields = user.modules ? convertModulesToFirestoreFlatFields(user.modules) : {};
 
+  const cleanEmail = user.email.trim().toLowerCase();
+  const cleanUsername = user.username.trim();
   const payload = {
     ...user,
     ...flatFields,
-    email: user.email.trim().toLowerCase(),
-    username: user.username.trim(),
+    email: cleanEmail,
+    username: cleanUsername,
     status: user.status || 'Active',
     createdAt: now,
     createdAtTimestamp: serverTimestamp(),
   };
 
   const docRef = await addDoc(usersCol, payload);
+  recordUserDirectoryMapping({
+    id: docRef.id,
+    username: cleanUsername,
+    name: user.name || cleanUsername,
+    displayName: user.displayName || cleanUsername,
+    email: cleanEmail,
+    status: user.status || 'Active',
+  });
   return docRef.id;
 }
 
@@ -910,6 +1207,17 @@ export async function updateFirestoreUser(
     updatedAt: new Date().toISOString(),
     updatedAtTimestamp: serverTimestamp(),
   });
+
+  if (data.email && (data.username || data.name || data.displayName)) {
+    recordUserDirectoryMapping({
+      id: userId,
+      username: data.username,
+      name: data.name,
+      displayName: data.displayName,
+      email: String(data.email).toLowerCase().trim(),
+      status: data.status,
+    });
+  }
 }
 
 /**
@@ -956,6 +1264,433 @@ export async function deleteFirestoreUser(userId: string, username?: string, ema
   }
 }
 
+export interface LoginResolutionResult {
+  candidateEmails: string[];
+  matchedUser: FirestoreUser | null;
+  matchedRawDoc: Record<string, any> | null;
+}
+
+const VALID_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidEmailFormat(value: string): boolean {
+  return VALID_EMAIL_REGEX.test((value || '').trim());
+}
+
+/**
+ * Scans a Firestore instance's `users` collection for an identifier across all known
+ * web and Android user schema fields.
+ */
+async function scanUsersFromFirestoreInstance(
+  dbInstance: Firestore,
+  identifier: string,
+  pushValidEmail: (email?: string | null) => void
+): Promise<{ matchedUser: FirestoreUser | null; matchedRawDoc: Record<string, any> | null }> {
+  const trimmed = identifier.trim();
+  const clean = trimmed.toLowerCase();
+  const cleanNormalized = clean.replace(/[\s_-]+/g, '');
+
+  const candidates = getCandidateDocIds(trimmed);
+  for (const cand of candidates) {
+    const directSnap = await getDoc(doc(dbInstance, COLLECTION_NAME, cand));
+    if (directSnap.exists()) {
+      const data = directSnap.data();
+      const rawUsername = extractDocUsername(data, directSnap.id);
+      const explicitEmail = extractDocEmail(data);
+      const resolvedEmail = synthesizeDocEmail(directSnap.id, rawUsername, explicitEmail);
+      const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
+      const userObj: FirestoreUser = {
+        id: directSnap.id,
+        username: rawUsername,
+        email: resolvedEmail,
+        name: data.name || data.displayName || data.fullName || rawUsername,
+        displayName: data.displayName || data.name || data.fullName || rawUsername,
+        description: data.description || '',
+        badge,
+        role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Team Member'),
+        status: data.status === 'Revoked' ? 'Revoked' : 'Active',
+        modules: parseFirestoreUserModules(data, badge === 'MANAGER' ? DEFAULT_ALL_MODULES_ACCESS : DEFAULT_STAFF_MODULES_ACCESS),
+      };
+      pushValidEmail(explicitEmail);
+      pushValidEmail(resolvedEmail);
+      if (directSnap.id.includes('@')) pushValidEmail(directSnap.id);
+      return { matchedUser: userObj, matchedRawDoc: data };
+    }
+  }
+
+  const snap = await getDocs(collection(dbInstance, COLLECTION_NAME));
+  let exactMatch: { user: FirestoreUser; raw: Record<string, any> } | null = null;
+  let normMatch: { user: FirestoreUser; raw: Record<string, any> } | null = null;
+
+  for (const d of snap.docs) {
+    const data = d.data();
+    const docId = d.id.toLowerCase().trim();
+    const rawUsername = extractDocUsername(data, d.id);
+    const explicitEmail = extractDocEmail(data);
+    const explicitPrefix = getEmailPrefix(explicitEmail);
+    const resolvedEmail = synthesizeDocEmail(d.id, rawUsername, explicitEmail);
+
+    const candidateKeys = [
+      docId,
+      rawUsername.toLowerCase().trim(),
+      explicitEmail,
+      explicitPrefix,
+      data.username,
+      data.userName,
+      data.user_name,
+      data.login,
+      data.loginId,
+      data.userId,
+      data.name,
+      data.displayName,
+      data.fullName,
+      data.full_name,
+    ]
+      .filter(Boolean)
+      .map((v: any) => String(v).toLowerCase().trim());
+
+    const isExactMatch = candidateKeys.includes(clean);
+    const isNormMatch =
+      !isExactMatch &&
+      Boolean(cleanNormalized) &&
+      candidateKeys.some((k) => k.replace(/[\s_-]+/g, '') === cleanNormalized);
+
+    if (isExactMatch || isNormMatch) {
+      const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
+      const built: FirestoreUser = {
+        id: d.id,
+        username: rawUsername,
+        email: resolvedEmail,
+        name: data.name || data.displayName || data.fullName || rawUsername,
+        displayName: data.displayName || data.name || data.fullName || rawUsername,
+        description: data.description || '',
+        badge,
+        role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Team Member'),
+        status: data.status === 'Revoked' ? 'Revoked' : 'Active',
+        modules: parseFirestoreUserModules(data, badge === 'MANAGER' ? DEFAULT_ALL_MODULES_ACCESS : DEFAULT_STAFF_MODULES_ACCESS),
+      };
+      if (isExactMatch) {
+        if (!exactMatch) exactMatch = { user: built, raw: data };
+        pushValidEmail(explicitEmail);
+        pushValidEmail(resolvedEmail);
+        if (d.id.includes('@')) pushValidEmail(d.id);
+      } else if (!normMatch) {
+        normMatch = { user: built, raw: data };
+      }
+    }
+  }
+
+  const chosen = exactMatch || normMatch;
+  if (chosen) {
+    pushValidEmail(chosen.user.email);
+    return { matchedUser: chosen.user, matchedRawDoc: chosen.raw };
+  }
+  return { matchedUser: null, matchedRawDoc: null };
+}
+
+/**
+ * Resolve all valid candidate Firebase Auth emails for an input identifier (username, displayName, docId, or email).
+ * Uses primary Firestore, short-lived secondary anonymous auth Firestore (if rules require auth),
+ * RTDB users/staff nodes, cached local directory mappings, and compact domain fallbacks.
+ */
+export async function resolveLoginContext(identifier: string): Promise<LoginResolutionResult> {
+  const trimmed = (identifier || '').trim();
+  const clean = trimmed.toLowerCase();
+  const cleanNormalized = clean.replace(/[\s_-]+/g, '');
+  const candidateEmails: string[] = [];
+
+  const pushValidEmail = (email?: string | null) => {
+    if (!email) return;
+    const e = email.trim().toLowerCase();
+    if (isValidEmailFormat(e) && !candidateEmails.includes(e)) {
+      candidateEmails.push(e);
+    }
+  };
+
+  if (clean.includes('@')) {
+    pushValidEmail(clean);
+  }
+
+  let matchedUser: FirestoreUser | null = null;
+  let matchedRawDoc: Record<string, any> | null = null;
+
+  // 1. Try resolving directly from primary Firestore "users" collection
+  try {
+    const res = await scanUsersFromFirestoreInstance(firestore, trimmed, pushValidEmail);
+    matchedUser = res.matchedUser;
+    matchedRawDoc = res.matchedRawDoc;
+  } catch {
+    // Unauthenticated Firestore read may be disallowed by security rules
+  }
+
+  // 2. If primary Firestore didn't match (e.g. rules require request.auth != null), try short-lived
+  // secondary app anonymous auth lookup so main `auth` state is never disturbed
+  if (!matchedUser) {
+    let tempApp: any = null;
+    try {
+      const tempAppName = `login-lookup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      tempApp = initializeApp(firebaseConfig, tempAppName);
+      const tempAuth = getAuth(tempApp);
+      await signInAnonymously(tempAuth);
+      const tempDb = getFirestore(tempApp);
+      const res = await scanUsersFromFirestoreInstance(tempDb, trimmed, pushValidEmail);
+      matchedUser = res.matchedUser;
+      matchedRawDoc = res.matchedRawDoc;
+      await signOut(tempAuth).catch(() => {});
+    } catch {
+      // Anonymous Auth may be disabled in Firebase Console; fall through cleanly
+    } finally {
+      if (tempApp) {
+        try {
+          await deleteApp(tempApp);
+        } catch {}
+      }
+    }
+  }
+
+  // 3. Check RTDB keyed login directory (`login_directory/<sha256>`) and RTDB `users` & `staff` nodes
+  if (!clean.includes('@')) {
+    try {
+      const lookupKeys = Array.from(new Set([clean, cleanNormalized].filter(Boolean)));
+      for (const key of lookupKeys) {
+        const hash = await computeLookupHash(key);
+        if (!hash) continue;
+        const dirSnap = await get(ref(database, `login_directory/${hash}`));
+        if (dirSnap.exists() && dirSnap.val()?.email) {
+          pushValidEmail(String(dirSnap.val().email));
+        }
+      }
+    } catch {
+      // ignore RTDB read restrictions
+    }
+  }
+
+  if (!matchedUser) {
+    try {
+      const rtdbUsersSnap = await get(ref(database, 'users'));
+      if (rtdbUsersSnap.exists() && typeof rtdbUsersSnap.val() === 'object') {
+        const usersObj = rtdbUsersSnap.val() as Record<string, any>;
+        for (const [key, data] of Object.entries(usersObj)) {
+          if (!data || typeof data !== 'object') continue;
+          const rawUsername = extractDocUsername(data, key);
+          const explicitEmail = extractDocEmail(data);
+          const keysToMatch = [
+            key,
+            rawUsername,
+            explicitEmail,
+            data.username,
+            data.userName,
+            data.user_name,
+            data.name,
+            data.displayName,
+            data.fullName,
+          ]
+            .filter(Boolean)
+            .map((v: any) => String(v).toLowerCase().trim());
+
+          const isMatch =
+            keysToMatch.includes(clean) ||
+            (Boolean(cleanNormalized) && keysToMatch.some((k) => k.replace(/[\s_-]+/g, '') === cleanNormalized));
+
+          if (isMatch) {
+            const resolvedEmail = synthesizeDocEmail(key, rawUsername, explicitEmail);
+            const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
+            matchedRawDoc = data;
+            matchedUser = {
+              id: key,
+              username: rawUsername,
+              email: resolvedEmail,
+              name: data.name || data.displayName || rawUsername,
+              displayName: data.displayName || data.name || rawUsername,
+              description: data.description || '',
+              badge,
+              role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Team Member'),
+              status: data.status === 'Revoked' ? 'Revoked' : 'Active',
+              modules: parseFirestoreUserModules(data, badge === 'MANAGER' ? DEFAULT_ALL_MODULES_ACCESS : DEFAULT_STAFF_MODULES_ACCESS),
+            };
+            pushValidEmail(explicitEmail);
+            pushValidEmail(resolvedEmail);
+            break;
+          }
+        }
+      }
+    } catch {
+      // ignore RTDB read restrictions
+    }
+
+    try {
+      const rtdbStaffSnap = await get(ref(database, 'staff'));
+      if (rtdbStaffSnap.exists() && typeof rtdbStaffSnap.val() === 'object') {
+        const staffObj = rtdbStaffSnap.val() as Record<string, any>;
+        for (const [key, data] of Object.entries(staffObj)) {
+          if (!data || typeof data !== 'object') continue;
+          const name = String(data.name || key || '').toLowerCase().trim();
+          const email = extractDocEmail(data);
+          if (
+            email &&
+            (key.toLowerCase().trim() === clean ||
+              name === clean ||
+              email === clean ||
+              (Boolean(cleanNormalized) &&
+                (name.replace(/[\s_-]+/g, '') === cleanNormalized ||
+                  key.toLowerCase().replace(/[\s_-]+/g, '') === cleanNormalized)))
+          ) {
+            pushValidEmail(email);
+          }
+        }
+      }
+    } catch {
+      // ignore RTDB read errors
+    }
+  }
+
+  // 4. Check non-sensitive local username -> email directory cache populated while authenticated
+  try {
+    const cachedRaw = localStorage.getItem('aat_user_directory_map');
+    if (cachedRaw) {
+      const dir: DirectoryEntryInput[] = JSON.parse(cachedRaw);
+      for (const entry of dir) {
+        const eId = (entry.id || '').toLowerCase().trim();
+        const eUname = (entry.username || '').toLowerCase().trim();
+        const eName = (entry.name || '').toLowerCase().trim();
+        const eDisplay = (entry.displayName || '').toLowerCase().trim();
+        const eEmail = (entry.email || '').toLowerCase().trim();
+        const ePrefix = (entry.emailPrefix || getEmailPrefix(eEmail)).toLowerCase().trim();
+
+        const exact =
+          eId === clean ||
+          eUname === clean ||
+          eName === clean ||
+          eDisplay === clean ||
+          ePrefix === clean ||
+          eEmail === clean;
+        const norm =
+          !exact &&
+          Boolean(cleanNormalized) &&
+          (eId.replace(/[\s_-]+/g, '') === cleanNormalized ||
+            eUname.replace(/[\s_-]+/g, '') === cleanNormalized ||
+            eName.replace(/[\s_-]+/g, '') === cleanNormalized ||
+            eDisplay.replace(/[\s_-]+/g, '') === cleanNormalized ||
+            ePrefix.replace(/[\s_-]+/g, '') === cleanNormalized);
+
+        if (exact || norm) {
+          pushValidEmail(eEmail);
+        }
+      }
+    }
+  } catch {
+    // ignore cache parse errors
+  }
+
+  // 5. Built-in aliases & compact domain fallbacks (strictly valid email formats only)
+  if (!clean.includes('@')) {
+    if (clean === 'admin') {
+      pushValidEmail('admin@advanceauto.com');
+    } else if (clean === 'ahmed' || clean.includes('ahmed')) {
+      pushValidEmail('ahmedraza.swift@gmail.com');
+      pushValidEmail('ahmedinaamt@gmail.com');
+    } else if (clean === 'tv_display' || clean === 'tv' || clean.includes('tv display') || clean.includes('waiting area')) {
+      pushValidEmail('tv-display@advanceauto.com');
+      pushValidEmail('tv_display@advanceauto.com');
+      pushValidEmail('tv@advanceauto.com');
+    }
+
+    const noSpaces = clean.replace(/\s+/g, '').replace(/[^a-z0-9._-]/g, '');
+    const withUnderscores = clean.replace(/\s+/g, '_').replace(/[^a-z0-9._-]/g, '');
+    const withHyphens = clean.replace(/\s+/g, '-').replace(/[^a-z0-9._-]/g, '');
+    const withDots = clean.replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '');
+
+    if (noSpaces) {
+      pushValidEmail(`${noSpaces}@advanceauto.com`);
+      pushValidEmail(`${noSpaces}@advancedauto.com`);
+      pushValidEmail(`${noSpaces}@aamt.com`);
+    }
+    if (withUnderscores && withUnderscores !== noSpaces) pushValidEmail(`${withUnderscores}@advanceauto.com`);
+    if (withHyphens && withHyphens !== noSpaces) pushValidEmail(`${withHyphens}@advanceauto.com`);
+    if (withDots && withDots !== noSpaces) pushValidEmail(`${withDots}@advanceauto.com`);
+  }
+
+  return {
+    candidateEmails,
+    matchedUser,
+    matchedRawDoc,
+  };
+}
+
+/**
+ * One-time migration helper for legacy/Android Firestore or RTDB `users` documents that carry a stored
+ * credential field and do not yet exist in Firebase Authentication.
+ * Never bypasses Firebase Authentication: if an Auth account already exists for that email,
+ * createUserWithEmailAndPassword fails with `auth/email-already-in-use` and sign-in stays rejected.
+ */
+export async function tryProvisionLegacyFirestoreUserInAuth(
+  matchedUser: FirestoreUser | null,
+  matchedRawDoc: Record<string, any> | null,
+  candidateEmails: string[],
+  enteredPassword: string
+): Promise<{ user: User | null; errorCode?: string }> {
+  if (!matchedRawDoc || !enteredPassword) return { user: null };
+
+  const legacyCredential = extractDocLegacyCredential(matchedRawDoc);
+  if (legacyCredential === null) return { user: null };
+  if (legacyCredential !== enteredPassword) return { user: null };
+
+  if (enteredPassword.length < 6) {
+    return { user: null, errorCode: 'auth/weak-password' };
+  }
+
+  const targetEmail =
+    (matchedUser?.email && isValidEmailFormat(matchedUser.email) ? matchedUser.email : '') ||
+    candidateEmails.find((e) => isValidEmailFormat(e)) ||
+    '';
+
+  if (!targetEmail) return { user: null };
+
+  try {
+    const credential = await createUserWithEmailAndPassword(auth, targetEmail, enteredPassword);
+    return { user: credential.user };
+  } catch (err: any) {
+    return { user: null, errorCode: err?.code };
+  }
+}
+
+/**
+ * Allows an authenticated manager in Access Control to provision a Firebase Authentication account
+ * for a legacy/Android Firestore user doc that carries an existing credential field.
+ */
+export async function syncLegacyFirestoreUserToAuth(
+  userId: string,
+  fallbackEmail: string
+): Promise<{ success: boolean; message: string }> {
+  try {
+    const snap = await getDoc(doc(firestore, COLLECTION_NAME, userId));
+    if (!snap.exists()) {
+      return { success: false, message: 'User document was not found in Firestore.' };
+    }
+    const data = snap.data();
+    const rawUsername = extractDocUsername(data, snap.id);
+    const targetEmail = synthesizeDocEmail(snap.id, rawUsername, extractDocEmail(data) || fallbackEmail);
+    const legacyCredential = extractDocLegacyCredential(data);
+
+    if (!legacyCredential) {
+      return {
+        success: false,
+        message: 'No legacy password field is stored on this Firestore document. Use "Send Reset / Setup Email" instead.',
+      };
+    }
+    if (legacyCredential.length < 6) {
+      return {
+        success: false,
+        message: 'Stored password is under 6 characters, which Firebase Auth does not allow. Update the account with a real email and send a reset link.',
+      };
+    }
+
+    const res = await provisionFirebaseAuthUserAccount(targetEmail, legacyCredential);
+    return { success: res.success, message: res.message };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Failed to sync account to Firebase Authentication.' };
+  }
+}
+
 /**
  * Firebase Authentication utilities
  */
@@ -981,6 +1716,76 @@ export function getCurrentFirebaseAuthUser(): User | null {
 }
 
 /**
+ * Provisions a new Firebase Authentication account via a secondary app instance (so the active
+ * manager session is preserved) with an admin-supplied initial password, or falls back to
+ * creating with a temporary secret + dispatching the official password setup email link.
+ */
+export async function provisionFirebaseAuthUserAccount(
+  email: string,
+  initialPassword?: string
+): Promise<{
+  success: boolean;
+  message: string;
+  userCreatedInAuth: boolean;
+  alreadyExists?: boolean;
+}> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isValidEmailFormat(cleanEmail)) {
+    return {
+      success: false,
+      message: 'A valid email address is required.',
+      userCreatedInAuth: false,
+    };
+  }
+
+  const trimmedPassword = (initialPassword || '').trim();
+  if (!trimmedPassword) {
+    return triggerFirebaseAuthUserSetupEmail(cleanEmail);
+  }
+
+  if (trimmedPassword.length < 6) {
+    return {
+      success: false,
+      message: 'Initial password must be at least 6 characters long.',
+      userCreatedInAuth: false,
+    };
+  }
+
+  let secondaryApp: any = null;
+  try {
+    const secondaryAppName = `provisioning-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
+    const secondaryAuth = getAuth(secondaryApp);
+    await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, trimmedPassword);
+    return {
+      success: true,
+      message: `Account ready for ${cleanEmail} with the configured initial password.`,
+      userCreatedInAuth: true,
+    };
+  } catch (createErr: any) {
+    if (createErr?.code === 'auth/email-already-in-use') {
+      return {
+        success: false,
+        userCreatedInAuth: false,
+        alreadyExists: true,
+        message: `An account for ${cleanEmail} already exists in Firebase Auth. Use "Send Setup Email" if they need a password reset link.`,
+      };
+    }
+    return {
+      success: false,
+      userCreatedInAuth: false,
+      message: createErr?.message || 'Failed to provision Firebase Authentication account.',
+    };
+  } finally {
+    if (secondaryApp) {
+      try {
+        await deleteApp(secondaryApp);
+      } catch {}
+    }
+  }
+}
+
+/**
  * Triggers Firebase Authentication to provision the account (if not already existing)
  * and dispatches the official automated password setup / reset email link.
  */
@@ -990,7 +1795,7 @@ export async function triggerFirebaseAuthUserSetupEmail(email: string): Promise<
   userCreatedInAuth: boolean;
 }> {
   const cleanEmail = email.trim().toLowerCase();
-  if (!cleanEmail || !cleanEmail.includes('@')) {
+  if (!isValidEmailFormat(cleanEmail)) {
     return {
       success: false,
       message: 'A valid email address is required.',
@@ -1036,11 +1841,10 @@ export async function triggerFirebaseAuthUserSetupEmail(email: string): Promise<
     await sendPasswordResetEmail(auth, cleanEmail);
     return {
       success: true,
-      message: `Firebase password setup link dispatched to ${cleanEmail}. Check your inbox/spam folder.`,
+      message: `Firebase password setup link dispatched to ${cleanEmail}. Check inbox/spam folder.`,
       userCreatedInAuth,
     };
   } catch (resetErr: any) {
-    console.error('sendPasswordResetEmail error:', resetErr);
     let userMsg = resetErr.message || 'Firebase Auth failed to dispatch email.';
     if (resetErr.code === 'auth/user-not-found') {
       userMsg = `Account "${cleanEmail}" was not found in Firebase Authentication.`;

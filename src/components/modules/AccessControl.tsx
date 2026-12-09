@@ -24,7 +24,9 @@ import {
   Sliders,
   ShieldAlert,
   ShieldCheck,
-  Filter
+  Filter,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { 
   FirestoreUser, 
@@ -39,6 +41,8 @@ import {
   deleteFirestoreUser, 
   sendFirebaseAuthPasswordReset,
   triggerFirebaseAuthUserSetupEmail,
+  provisionFirebaseAuthUserAccount,
+  syncLegacyFirestoreUserToAuth,
   getCurrentFirebaseAuthUser,
   subscribeToFirebaseAuth
 } from '../../services/firebaseAuthUserService';
@@ -69,6 +73,8 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [formUsername, setFormUsername] = useState('');
   const [formEmail, setFormEmail] = useState('');
+  const [formPassword, setFormPassword] = useState('');
+  const [showFormPassword, setShowFormPassword] = useState(false);
   const [formDescription, setFormDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [moduleAccess, setModuleAccess] = useState<MemberModuleAccess>(DEFAULT_STAFF_MODULES_ACCESS);
@@ -253,12 +259,24 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
   // Add New Member Submit
   const handleAddMemberSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formUsername.trim()) {
+    const cleanUsername = formUsername.trim();
+    const cleanEmail = formEmail.trim().toLowerCase();
+    const cleanPassword = formPassword.trim();
+
+    if (!cleanUsername) {
       showToast('Please enter a username', 'error');
       return;
     }
-    if (!formEmail.trim()) {
+    if (!cleanEmail) {
       showToast('Please enter an email address', 'error');
+      return;
+    }
+    if (cleanPassword && cleanPassword.length < 6) {
+      showToast('Initial password must be at least 6 characters long', 'error');
+      return;
+    }
+    if (!cleanPassword && cleanEmail.endsWith('@advanceauto.com')) {
+      showToast('Internal @advanceauto.com addresses require an Initial Password (6+ chars) since they have no email inbox for setup links.', 'error');
       return;
     }
 
@@ -268,28 +286,34 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
         'Team member account with customized garage management module access.';
 
       await addFirestoreAuthorizedUser({
-        username: formUsername.trim(),
-        email: formEmail.trim().toLowerCase(),
-        name: formUsername.trim(),
-        displayName: formUsername.trim(),
+        username: cleanUsername,
+        email: cleanEmail,
+        name: cleanUsername,
+        displayName: cleanUsername,
         description: generatedDesc,
         badge: 'STAFF',
         status: 'Active',
         modules: moduleAccess,
       });
 
-      // Trigger Firebase Auth account provisioning and password setup email
-      const emailRes = await triggerFirebaseAuthUserSetupEmail(formEmail.trim().toLowerCase());
+      // Provision Firebase Auth account with initial password (or dispatch setup link)
+      const authRes = await provisionFirebaseAuthUserAccount(cleanEmail, cleanPassword || undefined);
 
-      if (emailRes.success) {
-        showToast(`Team member "${formUsername.trim()}" added. Firebase setup email sent to ${formEmail}.`);
+      if (authRes.success) {
+        showToast(
+          cleanPassword
+            ? `Team member "${cleanUsername}" added and ready to log in immediately.`
+            : `Team member "${cleanUsername}" added. Setup email sent to ${cleanEmail}.`
+        );
       } else {
-        showToast(`Saved to Firestore, but Firebase Auth notice: ${emailRes.message}`, 'error');
+        showToast(`Saved to Firestore, notice: ${authRes.message}`, 'error');
       }
 
       setShowAddModal(false);
       setFormUsername('');
       setFormEmail('');
+      setFormPassword('');
+      setShowFormPassword(false);
       setFormDescription('');
       setModuleAccess(DEFAULT_STAFF_MODULES_ACCESS);
     } catch (err: any) {
@@ -302,9 +326,14 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
 
   // Re-trigger Firebase Auth setup email for an existing member
   const handleSendSetupEmail = async (email: string) => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (cleanEmail.endsWith('@advanceauto.com')) {
+      showToast(`"${cleanEmail}" is an internal domain without an email inbox. Edit the member to a real email address to receive reset links, or recreate the account with an Initial Password.`, 'error');
+      return;
+    }
     setIsRefreshing(true);
     try {
-      const res = await triggerFirebaseAuthUserSetupEmail(email);
+      const res = await triggerFirebaseAuthUserSetupEmail(cleanEmail);
       if (res.success) {
         showToast(res.message);
       } else {
@@ -312,6 +341,23 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to dispatch email', 'error');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  // Provision Firebase Auth account from an existing legacy/Android Firestore password field
+  const handleSyncLegacyAuth = async (member: FirestoreUser) => {
+    setIsRefreshing(true);
+    try {
+      const res = await syncLegacyFirestoreUserToAuth(member.id, member.email);
+      if (res.success) {
+        showToast(`"${member.username}" synced to Firebase Auth and ready for web login.`);
+      } else {
+        showToast(res.message, 'error');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to sync account', 'error');
     } finally {
       setIsRefreshing(false);
     }
@@ -1095,8 +1141,20 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                               className="px-3.5 py-2 bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Mail className="w-3.5 h-3.5 text-sky-600" />
-                              <span>Send Setup Email</span>
+                              <span>Send Reset / Setup Email</span>
                             </button>
+
+                            {/* Sync Legacy / Android Firestore Credential to Firebase Auth */}
+                            {member.hasLegacyPassword && (
+                              <button
+                                type="button"
+                                onClick={() => handleSyncLegacyAuth(member)}
+                                className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5 text-[#1ea74d]" />
+                                <span>Sync Web Login</span>
+                              </button>
+                            )}
                           </div>
 
                           {/* Delete User Button */}
@@ -1108,6 +1166,21 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>Delete user</span>
                           </button>
+                        </div>
+
+                        {/* Login Credentials Summary */}
+                        <div className="p-3 rounded-xl bg-white border border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-neutral-600">
+                            <span>
+                              Sign-in Username: <strong className="text-neutral-900 font-mono">{member.username}</strong>
+                            </span>
+                            <span>
+                              Auth Email: <strong className="text-neutral-900 font-mono">{member.email}</strong>
+                            </span>
+                          </div>
+                          <span className="text-neutral-400">
+                            Accepts either Username or Auth Email at login
+                          </span>
                         </div>
 
                         {/* Live Editable Module Controls (3 Columns on Large Screens) */}
@@ -1159,7 +1232,11 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                 </div>
               </div>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={() => {
+                  setShowAddModal(false);
+                  setFormPassword('');
+                  setShowFormPassword(false);
+                }}
                 className="text-neutral-400 hover:text-neutral-700 cursor-pointer p-1.5 rounded-lg"
               >
                 <X className="w-5 h-5 stroke-[2.2]" />
@@ -1174,7 +1251,7 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                   MEMBER PROFILE DETAILS
                 </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="border border-neutral-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 bg-white focus-within:border-[#1ea74d] focus-within:ring-1 focus-within:ring-[#1ea74d] transition-all">
                     <User className="w-4 h-4 text-[#1ea74d] shrink-0" />
                     <input
@@ -1199,10 +1276,30 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                     />
                   </div>
 
-                  <div className="sm:col-span-2 rounded-xl border border-sky-100 bg-sky-50/60 p-3 flex items-start gap-2.5 text-[11px] text-neutral-600 leading-relaxed">
+                  <div className="border border-neutral-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5 bg-white focus-within:border-[#1ea74d] focus-within:ring-1 focus-within:ring-[#1ea74d] transition-all">
+                    <Lock className="w-4 h-4 text-[#1ea74d] shrink-0" />
+                    <input
+                      type={showFormPassword ? 'text' : 'password'}
+                      value={formPassword}
+                      onChange={(e) => setFormPassword(e.target.value)}
+                      placeholder="Initial Password (optional)"
+                      autoComplete="new-password"
+                      className="w-full text-xs font-semibold text-neutral-900 placeholder-neutral-400 bg-transparent focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowFormPassword((prev) => !prev)}
+                      className="text-neutral-400 hover:text-neutral-700 cursor-pointer shrink-0"
+                      aria-label={showFormPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showFormPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+
+                  <div className="sm:col-span-3 rounded-xl border border-sky-100 bg-sky-50/60 p-3 flex items-start gap-2.5 text-[11px] text-neutral-600 leading-relaxed">
                     <Info className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
                     <span>
-                      Firebase will send an automated setup link to this email so the team member can set up their own personal login password.
+                      Enter an <strong>Initial Password</strong> (6+ characters) for instant login using their Username or Email, or leave it blank to email a Firebase password setup link to a real inbox.
                     </span>
                   </div>
                 </div>
@@ -1215,7 +1312,11 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
               <div className="pt-2 pb-1 flex items-center justify-between gap-3 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setShowAddModal(false)}
+                  onClick={() => {
+                    setShowAddModal(false);
+                    setFormPassword('');
+                    setShowFormPassword(false);
+                  }}
                   className="w-1/3 py-3 border border-neutral-300 hover:bg-neutral-50 rounded-xl text-xs font-bold text-neutral-700 uppercase tracking-wider transition-colors cursor-pointer"
                 >
                   CANCEL
@@ -1230,7 +1331,7 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                   ) : (
                     <Check className="w-4 h-4 stroke-[3]" />
                   )}
-                  <span>ADD MEMBER &amp; SEND LINK</span>
+                  <span>{formPassword.trim() ? 'ADD MEMBER & SET PASSWORD' : 'ADD MEMBER & SEND LINK'}</span>
                 </button>
               </div>
             </form>

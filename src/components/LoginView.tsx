@@ -10,7 +10,11 @@ import {
 import { 
   checkFirestoreUserAuthorization, 
   signInWithFirebaseAuth, 
-  sendFirebaseAuthPasswordReset 
+  sendFirebaseAuthPasswordReset,
+  resolveLoginContext,
+  tryProvisionLegacyFirestoreUserInAuth,
+  isValidEmailFormat,
+  recordUserDirectoryMapping
 } from '../services/firebaseAuthUserService';
 import { AuthUser } from '../types';
 
@@ -35,6 +39,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [showForgotModal, setShowForgotModal] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSent, setForgotSent] = useState(false);
+  const [forgotError, setForgotError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,23 +59,22 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
     try {
       const input = username.trim();
+      const enteredPassword = password.trim();
       let emailToAuth = input;
 
-      // 1. Resolve email address for Firebase Authentication
-      const candidateEmails: string[] = [];
-      if (emailToAuth.includes('@')) {
-        candidateEmails.push(emailToAuth);
-      } else {
-        const lower = emailToAuth.toLowerCase();
-        if (lower === 'admin') {
-          candidateEmails.push('admin@advanceauto.com');
-        } else if (lower === 'ahmed' || lower.includes('ahmed')) {
-          candidateEmails.push('ahmedraza.swift@gmail.com', 'ahmedinaamt@gmail.com');
-        } else if (lower === 'tv_display' || lower.includes('tv')) {
-          candidateEmails.push('tv-display@advanceauto.com');
-        } else {
-          candidateEmails.push(`${lower}@advanceauto.com`);
-        }
+      // 1. Resolve Access Control user & all valid candidate Firebase Auth emails
+      const resolution = await resolveLoginContext(input);
+      if (resolution.matchedUser?.status === 'Revoked') {
+        setIsLoading(false);
+        setErrorMessage(`User "${resolution.matchedUser.username || input}" authorization has been REVOKED by workshop administrator.`);
+        return;
+      }
+
+      const candidateEmails = resolution.candidateEmails;
+      if (candidateEmails.length === 0) {
+        setIsLoading(false);
+        setErrorMessage('Please enter a valid username or email address.');
+        return;
       }
 
       // 2. Authenticate directly with Firebase Authentication
@@ -80,39 +84,90 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
       for (const attemptEmail of candidateEmails) {
         try {
-          await signInWithFirebaseAuth(attemptEmail, password.trim());
+          await signInWithFirebaseAuth(attemptEmail, enteredPassword);
           emailToAuth = attemptEmail;
           authSuccess = true;
           break;
         } catch (err: any) {
           lastAuthErr = err;
-          // If wrong password, no need to retry other usernames unless user-not-found
-          if (err.code !== 'auth/user-not-found' && err.code !== 'auth/invalid-credential') {
+          // If wrong password/account not matched, try remaining candidate email aliases if any
+          if (err?.code !== 'auth/user-not-found' && err?.code !== 'auth/invalid-credential') {
             break;
           }
         }
       }
 
+      // 3. One-time safe migration if user exists in Access Control with a legacy Firestore/RTDB credential
+      // and does not yet have a Firebase Authentication account provisioned
+      let migrationErrCode: string | undefined;
+      if (
+        !authSuccess &&
+        (lastAuthErr?.code === 'auth/invalid-credential' || lastAuthErr?.code === 'auth/user-not-found')
+      ) {
+        const migrationRes = await tryProvisionLegacyFirestoreUserInAuth(
+          resolution.matchedUser,
+          resolution.matchedRawDoc,
+          candidateEmails,
+          enteredPassword
+        );
+        if (migrationRes.user) {
+          emailToAuth = migrationRes.user.email || candidateEmails[0];
+          authSuccess = true;
+        } else {
+          migrationErrCode = migrationRes.errorCode;
+        }
+      }
+
       if (!authSuccess) {
-        console.error('Firebase Auth login error:', lastAuthErr);
         setIsLoading(false);
 
-        if (lastAuthErr?.code === 'auth/wrong-password' || lastAuthErr?.code === 'auth/invalid-credential') {
-          setErrorMessage('Invalid password. Please check your credentials and try again.');
+        const resolvedKnownEmail =
+          resolution.matchedUser?.email && isValidEmailFormat(resolution.matchedUser.email)
+            ? resolution.matchedUser.email
+            : candidateEmails.find(
+                (c) =>
+                  !c.endsWith('@advanceauto.com') &&
+                  !c.endsWith('@advancedauto.com') &&
+                  !c.endsWith('@aamt.com')
+              ) || '';
+
+        if (resolvedKnownEmail && !forgotEmail) {
+          setForgotEmail(resolvedKnownEmail);
+        }
+
+        if (migrationErrCode === 'auth/weak-password') {
+          setErrorMessage(
+            'Your password is under 6 characters, which is below Firebase Authentication minimum length. Ask an administrator in Access Control to update your password or set one via email.'
+          );
+        } else if (lastAuthErr?.code === 'auth/wrong-password' || lastAuthErr?.code === 'auth/invalid-credential') {
+          if (resolution.matchedUser) {
+            const acctEmail = resolution.matchedUser.email || resolvedKnownEmail;
+            setErrorMessage(
+              acctEmail
+                ? `Invalid password for "${resolution.matchedUser.username}" (${acctEmail}). Verify your password or click "Forgot password?" to set or reset it.`
+                : `Invalid password for "${resolution.matchedUser.username}". Verify your password or click "Forgot password?".`
+            );
+          } else if (!input.includes('@')) {
+            setErrorMessage(
+              'Invalid username or password. If your account uses a personal or custom email address, try signing in with your full email address.'
+            );
+          } else {
+            setErrorMessage('Invalid email/username or password. Please check your credentials and try again.');
+          }
         } else if (lastAuthErr?.code === 'auth/user-not-found') {
-          setErrorMessage(`No Firebase Authentication account found for "${username.trim()}".`);
+          setErrorMessage(`No Firebase Authentication account found for "${input}".`);
         } else if (lastAuthErr?.code === 'auth/too-many-requests') {
           setErrorMessage('Access temporarily blocked due to multiple failed login attempts. Try again later.');
         } else if (lastAuthErr?.code === 'auth/invalid-email') {
-          setErrorMessage('Please enter a valid email address.');
+          setErrorMessage('Please enter a valid email address or registered username.');
         } else {
           setErrorMessage(`Authentication failed: ${lastAuthErr?.message || 'Invalid access credentials'}`);
         }
         return;
       }
 
-      // 3. Now that client is authenticated with Firebase Auth, load live user document & permissions from Firestore
-      let verifiedUser: any = null;
+      // 4. Now that client is authenticated with Firebase Auth, load live user document & permissions from Firestore
+      let verifiedUser: any = resolution.matchedUser;
       try {
         let authCheck = await checkFirestoreUserAuthorization(input);
         if (!authCheck.authorized || !authCheck.user) {
@@ -137,18 +192,32 @@ export const LoginView: React.FC<LoginViewProps> = ({
         console.warn('Post-auth Firestore sync notice:', freshErr);
       }
 
+      const effectiveEmail = (isValidEmailFormat(emailToAuth) ? emailToAuth : verifiedUser?.email || '').toLowerCase().trim();
+      const emailPrefix = effectiveEmail.includes('@') ? effectiveEmail.split('@')[0] : '';
+      const resolvedUsername = verifiedUser?.username || (input.includes('@') ? emailPrefix || input : input);
+
+      recordUserDirectoryMapping({
+        id: verifiedUser?.id || '',
+        username: resolvedUsername,
+        name: verifiedUser?.name || emailPrefix,
+        displayName: verifiedUser?.displayName || '',
+        emailPrefix,
+        email: effectiveEmail,
+        status: verifiedUser?.status || 'Active',
+      });
+
       const isAdminAccount = 
-        (verifiedUser?.username || input).toLowerCase().trim() === 'admin' ||
-        emailToAuth.toLowerCase().trim() === 'admin@advanceauto.com';
+        resolvedUsername.toLowerCase().trim() === 'admin' ||
+        effectiveEmail === 'admin@advanceauto.com';
 
       const authUser: AuthUser = {
-        username: verifiedUser?.username || input,
+        username: resolvedUsername,
         firestoreDocId: verifiedUser?.id || (input.toLowerCase().includes('ahmed') ? 'ahmed' : input),
         fullName: verifiedUser?.displayName || verifiedUser?.name || verifiedUser?.username || (isAdminAccount ? 'Executive Workshop Director' : 'Team Member'),
         role: (verifiedUser?.role as any) || (isAdminAccount ? 'Administrator' : 'Service Advisor'),
         rememberMe: rememberPassword,
         badge: verifiedUser?.badge || (isAdminAccount ? 'MANAGER' : 'STAFF'),
-        email: verifiedUser?.email || emailToAuth,
+        email: effectiveEmail,
         modules: verifiedUser?.modules,
       };
 
@@ -171,18 +240,38 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!forgotEmail) return;
-    try {
-      await sendFirebaseAuthPasswordReset(forgotEmail.trim());
-    } catch (err) {
-      console.warn('Firebase Auth reset error:', err);
+    setForgotError('');
+    const targetInput = forgotEmail.trim();
+    if (!targetInput) return;
+
+    let targetEmail = targetInput;
+    if (!targetInput.includes('@')) {
+      const ctx = await resolveLoginContext(targetInput);
+      const resolved =
+        (ctx.matchedUser?.email && isValidEmailFormat(ctx.matchedUser.email) ? ctx.matchedUser.email : '') ||
+        ctx.candidateEmails[0];
+      if (resolved) {
+        targetEmail = resolved;
+      }
     }
-    setForgotSent(true);
-    setTimeout(() => {
-      setShowForgotModal(false);
-      setForgotSent(false);
-      setForgotEmail('');
-    }, 2500);
+
+    if (!isValidEmailFormat(targetEmail)) {
+      setForgotError('Enter a valid email address or recognized Access Control username.');
+      return;
+    }
+
+    try {
+      await sendFirebaseAuthPasswordReset(targetEmail);
+      setForgotSent(true);
+      setTimeout(() => {
+        setShowForgotModal(false);
+        setForgotSent(false);
+        setForgotEmail('');
+        setForgotError('');
+      }, 2500);
+    } catch (err: any) {
+      setForgotError(err?.message || 'Unable to send password reset email. Check the address and try again.');
+    }
   };
 
 
@@ -343,20 +432,29 @@ export const LoginView: React.FC<LoginViewProps> = ({
             ) : (
               <form onSubmit={handleForgotPasswordSubmit} className="space-y-3">
                 <p className="text-xs text-neutral-500 leading-relaxed">
-                  Enter your Administrator email to receive password recovery instructions.
+                  Enter your Administrator email or username to receive password recovery instructions.
                 </p>
+                {forgotError && (
+                  <p className="text-[11px] text-rose-600 font-medium">{forgotError}</p>
+                )}
                 <input
-                  type="email"
+                  type="text"
                   required
                   value={forgotEmail}
-                  onChange={(e) => setForgotEmail(e.target.value)}
-                  placeholder="admin@advanceauto.com"
+                  onChange={(e) => {
+                    setForgotEmail(e.target.value);
+                    if (forgotError) setForgotError('');
+                  }}
+                  placeholder="Email or username (e.g. admin)"
                   className="w-full px-3.5 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-[#1ea74d]"
                 />
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowForgotModal(false)}
+                    onClick={() => {
+                      setShowForgotModal(false);
+                      setForgotError('');
+                    }}
                     className="px-3 py-1.5 text-xs text-neutral-500 hover:text-neutral-900 cursor-pointer"
                   >
                     Cancel
