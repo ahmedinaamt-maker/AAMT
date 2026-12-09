@@ -7,7 +7,6 @@ import {
   ShieldAlert,
   Gauge,
   ClipboardList,
-  Lock,
 } from 'lucide-react';
 import { ActiveModule } from './DashboardLayout';
 import { AuthUser } from '../types';
@@ -124,6 +123,8 @@ export const PortalModulesGrid: React.FC<PortalModulesGridProps> = ({ user, onSe
     },
   ];
 
+  const permittedCards = moduleCards.filter((card) => isModulePermitted(user, card.id));
+
   return (
     <div className="w-full">
       {/* Header Label */}
@@ -133,42 +134,17 @@ export const PortalModulesGrid: React.FC<PortalModulesGridProps> = ({ user, onSe
         </h2>
       </div>
 
-      {/* Horizontal 3-column Laptop/Desktop Grid with Generous Card Proportions */}
+      {permittedCards.length === 0 ? (
+        <div className="bg-white/90 border border-neutral-200 rounded-2xl p-10 text-center shadow-2xs">
+          <p className="text-sm font-bold text-neutral-800">No Modules Assigned</p>
+          <p className="text-xs text-neutral-500 mt-1">
+            Contact your workshop administrator to grant module access for your account.
+          </p>
+        </div>
+      ) : (
+      /* Horizontal 3-column Laptop/Desktop Grid with Generous Card Proportions */
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-        {moduleCards.map((card) => {
-          const permitted = isModulePermitted(user, card.id);
-
-          if (!permitted) {
-            return (
-              <div
-                key={card.id}
-                title="Access Restricted: Contact Manager to grant access for this module"
-                className="bg-neutral-100/70 border border-neutral-200/80 rounded-2xl p-6 sm:p-7 flex flex-col justify-between min-h-[205px] sm:min-h-[220px] opacity-40 grayscale select-none cursor-not-allowed transition-all relative overflow-hidden"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-neutral-200/90 border border-neutral-300/80 text-neutral-400">
-                      {card.iconElement}
-                    </div>
-
-                    <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-200/90 text-neutral-500 text-xs font-bold border border-neutral-300">
-                      <Lock className="w-3 h-3 text-neutral-500" />
-                      <span>Restricted</span>
-                    </div>
-                  </div>
-
-                  <h3 className="text-lg sm:text-xl font-bold text-neutral-500 leading-tight mb-2 flex items-center gap-1.5">
-                    <span>{card.title}</span>
-                  </h3>
-
-                  <p className="text-xs sm:text-sm text-neutral-400 leading-relaxed line-clamp-3">
-                    {card.description}
-                  </p>
-                </div>
-              </div>
-            );
-          }
-
+        {permittedCards.map((card) => {
           return (
             <div
               key={card.id}
@@ -215,6 +191,7 @@ export const PortalModulesGrid: React.FC<PortalModulesGridProps> = ({ user, onSe
           );
         })}
       </div>
+      )}
     </div>
   );
 };

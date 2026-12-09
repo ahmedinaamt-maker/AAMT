@@ -147,6 +147,14 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   const [notifyingBikeNumber, setNotifyingBikeNumber] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
+  // 8b. Delete Confirmation Modal State (for IN SERVICING and ACTIVE SERVICE QUEUE)
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<{
+    source: 'in_servicing' | 'active_queue';
+    bikeId: string;
+    bikeNumber: string;
+  } | null>(null);
+  const [isRemovingBike, setIsRemovingBike] = useState(false);
+
   // 9. YouTube TV Playlist & TV Display View Modes + 3D Flip Transition
   type DashboardFlipPhase =
     | 'idle'
@@ -803,6 +811,22 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
     }
   };
 
+  // Confirm delete from popup for IN SERVICING or ACTIVE SERVICE QUEUE
+  const handleConfirmRemoveBike = async () => {
+    if (!confirmDeleteTarget || isRemovingBike) return;
+    setIsRemovingBike(true);
+    try {
+      if (confirmDeleteTarget.source === 'in_servicing') {
+        await handleRemoveInServicingBike(confirmDeleteTarget.bikeId);
+      } else {
+        await handleRemoveActiveBike(confirmDeleteTarget.bikeId);
+      }
+      setConfirmDeleteTarget(null);
+    } finally {
+      setIsRemovingBike(false);
+    }
+  };
+
   // 3. Mark Bike from IN SERVICING as Ready (removes from Firestore in_progress -> adds to ready_for_pickup)
   const handleMarkReadyFromServicing = async (bikeId: string) => {
     const target = inServicingBikes.find((b) => b.id === bikeId);
@@ -1389,7 +1413,13 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => handleRemoveInServicingBike(bike.id)}
+                        onClick={() =>
+                          setConfirmDeleteTarget({
+                            source: 'in_servicing',
+                            bikeId: bike.id,
+                            bikeNumber: bike.bikeNumber,
+                          })
+                        }
                         className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                         title="Remove from in_progress"
                       >
@@ -1501,7 +1531,13 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleRemoveActiveBike(item.id)}
+                        onClick={() =>
+                          setConfirmDeleteTarget({
+                            source: 'active_queue',
+                            bikeId: item.id,
+                            bikeNumber: item.bikeNumber,
+                          })
+                        }
                         className="p-1.5 text-neutral-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                         title="Remove from active queue"
                       >
@@ -1739,6 +1775,77 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
         stats={servicedTodayStats}
         onClose={clearTodayServicedStatsDialogState}
       />
+
+      {/* 11. REMOVE BIKE CONFIRMATION MODAL */}
+      {confirmDeleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!isRemovingBike) setConfirmDeleteTarget(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl p-6 shadow-2xl border border-neutral-100 max-w-md w-full space-y-4 animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
+                <Trash2 className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <div>
+                <h3 className="font-bold text-neutral-900 text-base">
+                  Remove Bike #{confirmDeleteTarget.bikeNumber}
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  {confirmDeleteTarget.source === 'in_servicing'
+                    ? 'From IN SERVICING list'
+                    : 'From ACTIVE SERVICE QUEUE'}
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-neutral-600 leading-relaxed">
+              Are you sure you want to remove bike{' '}
+              <strong className="text-neutral-900">#{confirmDeleteTarget.bikeNumber}</strong> from{' '}
+              <strong className="text-neutral-900">
+                {confirmDeleteTarget.source === 'in_servicing'
+                  ? 'IN SERVICING'
+                  : 'ACTIVE SERVICE QUEUE'}
+              </strong>
+              ? This will remove it from the live queue and waiting area display.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteTarget(null)}
+                disabled={isRemovingBike}
+                className="px-4 py-2.5 rounded-xl border border-neutral-200 text-neutral-700 text-xs font-bold hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRemoveBike}
+                disabled={isRemovingBike}
+                className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-2 disabled:opacity-60"
+              >
+                {isRemovingBike ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Removing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove Bike</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
           </div>
         )}
       </div>
