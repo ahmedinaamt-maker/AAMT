@@ -442,6 +442,10 @@ html.dark-theme .bg-neutral-100 {
   background-color: #262626 !important;
 }
 
+html.dark-theme .bg-emerald-50\/80 {
+  background-color: rgba(30, 167, 77, 0.14) !important;
+}
+
 html.dark-theme .border-neutral-100,
 html.dark-theme .border-neutral-200,
 html.dark-theme .border-neutral-200\/80,

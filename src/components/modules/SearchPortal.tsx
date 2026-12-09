@@ -1231,6 +1231,45 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       return undefined;
     };
 
+    const isWithoutParts = categoryKey === 'bikes_visit';
+    const isWithParts = categoryKey === 'exported_reports';
+
+    const voucherBandMap = new Map<string, number>();
+    let nextVoucherGroupIndex = 0;
+
+    const rowAltFlags = displayedRecords.map((row, idx) => {
+      if (isWithParts) {
+        const rawVoucher = getCellRawValue(row, {
+          key: 'vch_no',
+          fallbacks: ['vchNo', 'voucher_no', 'voucher_number', 'voucherNo'],
+        });
+        const voucherKey =
+          rawVoucher !== undefined && rawVoucher !== null && String(rawVoucher).trim() !== ''
+            ? String(rawVoucher).trim().toLowerCase()
+            : '';
+
+        if (voucherKey) {
+          let band = voucherBandMap.get(voucherKey);
+          if (band === undefined) {
+            band = nextVoucherGroupIndex % 2;
+            voucherBandMap.set(voucherKey, band);
+            nextVoucherGroupIndex += 1;
+          }
+          return band === 1;
+        }
+
+        const fallbackBand = nextVoucherGroupIndex % 2;
+        nextVoucherGroupIndex += 1;
+        return fallbackBand === 1;
+      }
+
+      if (isWithoutParts) {
+        return idx % 2 === 1;
+      }
+
+      return false;
+    });
+
     return (
       <div className="w-full pb-16">
         {/* Sub-header / metadata toolbar */}
@@ -1271,18 +1310,28 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100/70">
-              {displayedRecords.map((row, idx) => (
-                <tr key={idx} className="hover:bg-neutral-50/60 transition-colors">
-                  {columnsToRender.map((col) => (
-                    <td
-                      key={col.key}
-                      className="py-3 px-3 sm:px-4 text-xs sm:text-sm font-normal text-neutral-800 whitespace-nowrap"
-                    >
-                      {formatCellValue(col.key, getCellRawValue(row, col))}
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {displayedRecords.map((row, idx) => {
+                const useZebra = isWithoutParts || isWithParts;
+                const isAlt = rowAltFlags[idx];
+                const rowBgClass = useZebra
+                  ? isAlt
+                    ? 'bg-emerald-50/80 hover:bg-emerald-100/60 transition-colors'
+                    : 'bg-white hover:bg-emerald-50/40 transition-colors'
+                  : 'hover:bg-neutral-50/60 transition-colors';
+
+                return (
+                  <tr key={idx} className={rowBgClass}>
+                    {columnsToRender.map((col) => (
+                      <td
+                        key={col.key}
+                        className="py-3 px-3 sm:px-4 text-xs sm:text-sm font-normal text-neutral-800 whitespace-nowrap"
+                      >
+                        {formatCellValue(col.key, getCellRawValue(row, col))}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
