@@ -2151,10 +2151,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       )}
                     </div>
 
-                    <div className="pt-2 border-t border-neutral-100 flex items-center justify-between">
-                      <span className="text-[11px] font-medium text-neutral-400">
-                        Bay Allocation: Bay 1
-                      </span>
+                    <div className="pt-2 border-t border-neutral-100 flex items-center justify-end">
 
                       {bookedAppt ? (
                         <span className="text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
