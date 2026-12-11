@@ -1,16 +1,18 @@
 {
   "name": "Advance Auto Motor Trading",
   "short_name": "AAMT",
-  "start_url": "./",
-  "scope": "./",
+  "id": "/AAMT/",
+  "start_url": "/AAMT/",
+  "scope": "/AAMT/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",
   "icons": [
     {
-      "src": "./icon-1024.jpeg",
+      "src": "/AAMT/icon-1024.png",
       "sizes": "1024x1024",
-      "type": "image/jpeg"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
