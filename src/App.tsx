@@ -16,6 +16,7 @@ import { AccessControl } from './components/modules/AccessControl';
 import { GarageTrafficStatus } from './components/modules/GarageTrafficStatus';
 import { ServiceQueueManager } from './components/modules/ServiceQueueManager';
 import { GarageAmbientBackground } from './components/GarageAmbientBackground';
+import { StartupIntroOverlay } from './components/StartupIntroOverlay';
 
 import {
   AuthUser,
@@ -65,6 +66,7 @@ export default function App() {
   });
   const [activeModule, setActiveModule] = useState<DashboardViewMode>('grid');
   const [loginResetKey, setLoginResetKey] = useState(0);
+  const [showStartupIntro, setShowStartupIntro] = useState(true);
   const [viewFlipPhase, setViewFlipPhase] = useState<ScreenFlipPhase>('idle');
   const [moduleFlipPhase, setModuleFlipPhase] = useState<ScreenFlipPhase>('idle');
   const viewFlipTimerRef = useRef<number | null>(null);
@@ -538,6 +540,12 @@ export default function App() {
         isDarkTheme ? 'bg-neutral-950 text-neutral-100' : 'bg-white text-neutral-900'
       }`}
     >
+      {showStartupIntro && (
+        <StartupIntroOverlay
+          isDarkTheme={isDarkTheme}
+          onComplete={() => setShowStartupIntro(false)}
+        />
+      )}
       <GarageAmbientBackground isDarkTheme={isDarkTheme} />
       <div className={viewFlipPhase !== 'idle' ? 'screen-flip-stage overflow-x-hidden' : ''}>
         <div className={viewFlipClass}>
@@ -551,6 +559,7 @@ export default function App() {
               activeBaysCount={activeBaysCount}
               queueCount={queueItems.length}
               appointmentsCount={appointments.length}
+              hideBrandLogo={showStartupIntro}
             />
           )}
 

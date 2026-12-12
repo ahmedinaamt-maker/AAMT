@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   ArrowLeft, 
   Check, 
@@ -30,6 +30,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   // Start credentials completely empty (no prefill)
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const passwordInputRef = useRef<HTMLInputElement>(null);
   const [rememberPassword, setRememberPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -317,6 +318,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    passwordInputRef.current?.focus();
+                  }
+                }}
+                enterKeyHint="next"
                 placeholder="Enter username or email"
                 className="w-full text-sm font-bold text-neutral-900 placeholder:font-normal placeholder:text-neutral-400 bg-transparent focus:outline-none"
                 autoComplete="username"
@@ -329,9 +337,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 Access Password
               </label>
               <input
+                ref={passwordInputRef}
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                enterKeyHint="go"
                 placeholder="••••••••"
                 className={`w-full text-sm font-bold text-neutral-900 bg-transparent focus:outline-none ${
                   !showPassword ? 'tracking-widest' : ''

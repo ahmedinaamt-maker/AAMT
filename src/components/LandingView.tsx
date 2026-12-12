@@ -16,6 +16,7 @@ interface LandingViewProps {
   activeBaysCount?: number;
   queueCount?: number;
   appointmentsCount?: number;
+  hideBrandLogo?: boolean;
 }
 
 export const LandingView: React.FC<LandingViewProps> = ({
@@ -23,6 +24,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
   isDarkTheme = false,
   onToggleDarkTheme,
   onExitToRoleSelection,
+  hideBrandLogo = false,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -49,11 +51,14 @@ export const LandingView: React.FC<LandingViewProps> = ({
       <main className="flex-1 w-full max-w-md mx-auto px-6 py-6 sm:py-10 flex flex-col justify-between">
         <div className="flex-1 flex flex-col justify-center">
           {/* 1. Permanent Built-In Logo */}
-          <div className="flex flex-col items-center justify-center mb-6">
+          <div className="flex flex-col items-center justify-center mb-1">
             <img
+              data-brand-logo-target="true"
               src={BRAND_LOGO_URL}
               alt="Advance Auto Motor Trading Logo"
-              className="w-24 h-24 sm:w-28 sm:h-28 object-contain select-none"
+              className={`w-32 h-32 sm:w-40 sm:h-40 object-contain select-none transition-opacity duration-200 ${
+                hideBrandLogo ? 'opacity-0' : 'opacity-100'
+              }`}
             />
           </div>
 
