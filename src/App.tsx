@@ -543,6 +543,7 @@ export default function App() {
       {showStartupIntro && (
         <StartupIntroOverlay
           isDarkTheme={isDarkTheme}
+          mode={currentView === 'landing' ? 'dock' : 'fade-center'}
           onComplete={() => setShowStartupIntro(false)}
         />
       )}

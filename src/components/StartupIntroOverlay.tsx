@@ -3,6 +3,7 @@ import { BRAND_LOGO_URL } from '../assets/brandLogo';
 
 interface StartupIntroOverlayProps {
   isDarkTheme?: boolean;
+  mode?: 'dock' | 'fade-center';
   onComplete: () => void;
 }
 
@@ -16,10 +17,12 @@ interface DockMetrics {
 const DEFAULT_FALLBACK_DURATION_MS = 4600;
 const HARD_SAFETY_TIMEOUT_MS = 12000;
 const DOCK_TRANSITION_MS = 720;
+const FADE_CENTER_SKIP_MS = 380;
 const SELF_DOCK_CROSSFADE_MS = 120;
 
 export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
   isDarkTheme = false,
+  mode = 'dock',
   onComplete,
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -34,6 +37,7 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
   const [iframeOwnsBackdrop, setIframeOwnsBackdrop] = useState(false);
   const [selfDocked, setSelfDocked] = useState(false);
   const [selfDockFadeOut, setSelfDockFadeOut] = useState(false);
+  const [centerSkipFade, setCenterSkipFade] = useState(false);
   const [dockMetrics, setDockMetrics] = useState<DockMetrics>({
     dx: 0,
     dy: 0,
@@ -95,23 +99,37 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
     dockingStartedRef.current = true;
     clearAllTimers();
 
+    const targetEl =
+      mode === 'dock'
+        ? document.querySelector<HTMLElement>('[data-brand-logo-target="true"]')
+        : null;
+
+    if (!targetEl || mode === 'fade-center') {
+      setCenterSkipFade(true);
+      setPhase('docking');
+      window.requestAnimationFrame(() => {
+        setDockActive(true);
+      });
+      dockFinishTimerRef.current = window.setTimeout(() => {
+        onComplete();
+      }, FADE_CENTER_SKIP_MS);
+      return;
+    }
+
     // Measure the center brand logo on screen so Skip/fallback glides cleanly into it
     let dx = 0;
     let dy = 0;
     let targetSize = 160;
 
-    const targetEl = document.querySelector<HTMLElement>('[data-brand-logo-target="true"]');
-    if (targetEl) {
-      const rect = targetEl.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const viewportCenterX = window.innerWidth / 2;
-        const viewportCenterY = window.innerHeight / 2;
-        const targetCenterX = rect.left + rect.width / 2;
-        const targetCenterY = rect.top + rect.height / 2;
-        dx = targetCenterX - viewportCenterX;
-        dy = targetCenterY - viewportCenterY;
-        targetSize = rect.width;
-      }
+    const rect = targetEl.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const viewportCenterX = window.innerWidth / 2;
+      const viewportCenterY = window.innerHeight / 2;
+      const targetCenterX = rect.left + rect.width / 2;
+      const targetCenterY = rect.top + rect.height / 2;
+      dx = targetCenterX - viewportCenterX;
+      dy = targetCenterY - viewportCenterY;
+      targetSize = rect.width;
     }
 
     const shrinkScale = Math.max(0.22, Math.min(0.55, targetSize / 260));
@@ -234,7 +252,7 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
     }, detectedDuration);
   };
 
-  const introSrc = `${import.meta.env.BASE_URL}intro-animation.html?v=${cacheBust}`;
+  const introSrc = `${import.meta.env.BASE_URL}intro-animation.html?v=${cacheBust}&mode=${mode}`;
   const hideBackdrop = iframeOwnsBackdrop || dockActive || selfDocked;
 
   return (
@@ -260,6 +278,11 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
                 opacity: selfDockFadeOut ? 0 : 1,
                 transition: `opacity ${SELF_DOCK_CROSSFADE_MS}ms ease-out`,
               }
+            : centerSkipFade
+            ? {
+                opacity: dockActive ? 0 : 1,
+                transition: `opacity ${FADE_CENTER_SKIP_MS}ms ease-out`,
+              }
             : {
                 transform: dockActive
                   ? `translate3d(${dockMetrics.dx}px, ${dockMetrics.dy}px, 0) scale(${dockMetrics.shrinkScale})`
@@ -280,8 +303,8 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
         />
       </div>
 
-      {/* Final Logo Landing Token: glides cleanly into the center logo spot */}
-      {phase === 'docking' && !selfDocked && (
+      {/* Final Logo Landing Token: glides cleanly into the center logo spot when docking */}
+      {phase === 'docking' && !selfDocked && !centerSkipFade && (
         <img
           src={BRAND_LOGO_URL}
           alt="Advance Auto Motor Trading"

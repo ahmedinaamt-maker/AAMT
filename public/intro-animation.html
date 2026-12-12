@@ -206,12 +206,22 @@ function easeInOutQuart(x) {
 }
 
 let isParentDark = false;
+let introMode = 'dock';
 try {
+  const params = new URLSearchParams(window.location.search);
+  const paramMode = params.get('mode');
+  if (paramMode === 'fade-center' || paramMode === 'dock') {
+    introMode = paramMode;
+  }
   if (window.parent && window.parent !== window) {
     isParentDark = window.parent.document.documentElement.classList.contains('dark-theme');
+    if (!paramMode && !window.parent.document.querySelector('[data-brand-logo-target="true"]')) {
+      introMode = 'fade-center';
+    }
   }
 } catch (e) {}
 
+const isFadeCenterMode = introMode === 'fade-center';
 const bgRgb = isParentDark ? '10, 10, 10' : '255, 255, 255';
 document.documentElement.style.setProperty('--bg', 'rgb(' + bgRgb + ')');
 
@@ -220,8 +230,8 @@ let ended = false;
 let targetRevealed = false;
 let dockTargets = null;
 const ASSEMBLE_END = 2.8;   // Assembled fully by 2.8s
-const SETTLE_DURATION = 1.25; // Smooth 1.25s 3D flight + magnetic settle + crossfade
-const TOTAL_DURATION = ASSEMBLE_END + SETTLE_DURATION; // 4.05s
+const SETTLE_DURATION = isFadeCenterMode ? 1.15 : 1.25;
+const TOTAL_DURATION = ASSEMBLE_END + SETTLE_DURATION;
 
 // Visual bounds of non-transparent motorcycle mark inside src/assets/logo.png (1675x2503)
 const PNG_NATURAL_W = 1675;
@@ -288,7 +298,7 @@ function frame(now) {
     ? Math.min(1.0, (elapsed - ASSEMBLE_END) / SETTLE_DURATION)
     : 0;
 
-  // Gradually flatten piece Z-offsets down to 0 during swoop so 3D layers converge cleanly into flat target PNG
+  // Gradually flatten piece Z-offsets down to 0 during Phase 2
   const zFlatten = elapsed >= ASSEMBLE_END ? (1.0 - cl(phase2Progress / 0.72)) : 1.0;
 
   // 1. Piece Assembly (up to 2.8s)
@@ -316,87 +326,113 @@ function frame(now) {
     stageShadow.style.opacity = '0.52';
   }
 
-  // 2. Phase 2: 3D Lift, Swoop, Magnetic Settle & Optical Crossfade into Built-In Brand Logo
+  // 2. Phase 2: Either fade out right in center (when reloaded while opened) or swoop & dock (on starting)
   if (elapsed >= ASSEMBLE_END) {
-    if (!dockTargets) {
-      dockTargets = computeDockTargets();
-    }
-
     const p = phase2Progress;
 
-    // Smooth quintic arrival by p=0.86 so final 14% rests dead still during optical merge
-    const moveT = easeInOutQuart(cl(p / 0.86));
-    const settleT = easeOutQuint(cl(p / 0.88));
+    if (isFadeCenterMode) {
+      // Brief gleaming finish right in the center, then gradually increase logo transparency until it disappears
+      if (p >= 0.05 && p <= 0.55) {
+        const gp = (p - 0.05) / 0.50;
+        stageGleam.style.opacity = (Math.sin(gp * Math.PI) * 0.75).toFixed(2);
+        stageGleam.style.transform = 'translateX(' + (gp * 220 - 110).toFixed(1) + '%)';
+      } else {
+        stageGleam.style.opacity = '0';
+      }
 
-    // Gentle parabolic arc lift during flight that settles smoothly to 0
-    const flightLift = Math.sin(cl(p / 0.86) * Math.PI);
-    const rotX = 14.0 * flightLift;
-    const rotY = -7.0 * flightLift;
-    const transZ = 42.0 * flightLift;
-    const arcY = -14.0 * flightLift;
+      // Gradually dissolve backdrop to reveal the opened app underneath
+      if (p >= 0.08) {
+        const bgFade = easeInOutQuart(cl((p - 0.08) / 0.58));
+        const bgAlpha = Math.max(0, 1.0 - bgFade);
+        document.body.style.backgroundColor = 'rgba(' + bgRgb + ', ' + bgAlpha.toFixed(3) + ')';
+      }
 
-    // Subtle soft cushion that settles smoothly to exact 0 before p=0.90
-    const cushion = p < 0.90
-      ? Math.sin(cl(p / 0.90) * Math.PI * 1.5) * Math.pow(1 - cl(p / 0.90), 2) * 0.018
-      : 0;
-
-    const currentScale = 1.0 - (1.0 - dockTargets.scale) * settleT + cushion;
-    const currentX = dockTargets.dx * moveT;
-    const currentY = dockTargets.dy * moveT + arcY;
-    
-    stage.style.transform =
-      'perspective(1200px) translate3d(' +
-      currentX.toFixed(2) + 'px, ' +
-      currentY.toFixed(2) + 'px, ' +
-      transZ.toFixed(1) + 'px) rotateX(' +
-      rotX.toFixed(2) + 'deg) rotateY(' +
-      rotY.toFixed(2) + 'deg) scale(' +
-      currentScale.toFixed(4) + ')';
-    
-    // Smoothly taper dynamic elevation shadow & brightness to neutral before merge (p: 0 -> 0.88)
-    const fxFade = 1.0 - cl(p / 0.88);
-    const shadowAlpha = (0.16 * fxFade).toFixed(3);
-    const shadowBlur = (12 * fxFade).toFixed(1);
-    const shadowY = (6 * fxFade).toFixed(1);
-    stage.style.filter =
-      'drop-shadow(0px ' + shadowY + 'px ' + shadowBlur + 'px rgba(0,0,0,' + shadowAlpha + ')) ' +
-      'brightness(' + (1.0 + 0.09 * flightLift).toFixed(3) + ') ' +
-      'contrast(' + (1.0 + 0.04 * flightLift).toFixed(3) + ')';
-    
-    // Ground shadow smoothly dissolves out during final descent so landing page stays clean
-    const groundFade = 1.0 - cl((p - 0.50) / 0.36);
-    stageShadow.style.opacity = Math.max(0, 0.52 * groundFade).toFixed(3);
-    stageShadow.style.transform = 'scale(' + (currentScale * (1.0 + 0.25 * flightLift)).toFixed(3) + ')';
-    
-    // Specular 3D gleam sweep across the metallic emblem during mid-flight
-    if (p >= 0.12 && p <= 0.78) {
-      const gp = (p - 0.12) / 0.66;
-      stageGleam.style.opacity = (Math.sin(gp * Math.PI) * 0.85).toFixed(2);
-      stageGleam.style.transform = 'translateX(' + (gp * 220 - 110).toFixed(1) + '%)';
+      // Gradually increase transparency of the centered logo (opacity 1 -> 0)
+      const fadeProgress = easeInOutQuart(cl((p - 0.14) / 0.86));
+      const logoOpacity = Math.max(0, 1.0 - fadeProgress);
+      stage.style.opacity = logoOpacity.toFixed(3);
+      stage.style.transform = 'perspective(1200px) translate3d(0px, 0px, 0px) scale(1)';
+      stage.style.filter = 'drop-shadow(0px 4px 10px rgba(0,0,0,' + (0.12 * logoOpacity).toFixed(3) + '))';
+      stageShadow.style.opacity = (0.52 * logoOpacity).toFixed(3);
     } else {
-      stageGleam.style.opacity = '0';
-    }
-    
-    // Smoothly dissolve background to transparent so landing page UI fades in behind swooping logo
-    if (p >= 0.14) {
-      const bgFade = easeInOutQuart(cl((p - 0.14) / 0.58));
-      const bgAlpha = Math.max(0, 1.0 - bgFade);
-      document.body.style.backgroundColor = 'rgba(' + bgRgb + ', ' + bgAlpha.toFixed(3) + ')';
-    }
+      if (!dockTargets) {
+        dockTargets = computeDockTargets();
+      }
 
-    // Reveal the built-in logo right behind the settled model at p >= 0.84, then cross-dissolve seamlessly
-    if (p >= 0.84 && !targetRevealed) {
-      targetRevealed = true;
-      try {
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage({ type: 'intro-reveal-target' }, '*');
-        }
-      } catch (e) {}
-    }
+      // Smooth quintic arrival by p=0.86 so final 14% rests dead still during optical merge
+      const moveT = easeInOutQuart(cl(p / 0.86));
+      const settleT = easeOutQuint(cl(p / 0.88));
 
-    if (p >= 0.88) {
-      const crossfade = cl((p - 0.88) / 0.12);
-      stage.style.opacity = Math.max(0, 1.0 - crossfade).toFixed(3);
+      // Gentle parabolic arc lift during flight that settles smoothly to 0
+      const flightLift = Math.sin(cl(p / 0.86) * Math.PI);
+      const rotX = 14.0 * flightLift;
+      const rotY = -7.0 * flightLift;
+      const transZ = 42.0 * flightLift;
+      const arcY = -14.0 * flightLift;
+
+      // Subtle soft cushion that settles smoothly to exact 0 before p=0.90
+      const cushion = p < 0.90
+        ? Math.sin(cl(p / 0.90) * Math.PI * 1.5) * Math.pow(1 - cl(p / 0.90), 2) * 0.018
+        : 0;
+
+      const currentScale = 1.0 - (1.0 - dockTargets.scale) * settleT + cushion;
+      const currentX = dockTargets.dx * moveT;
+      const currentY = dockTargets.dy * moveT + arcY;
+      
+      stage.style.transform =
+        'perspective(1200px) translate3d(' +
+        currentX.toFixed(2) + 'px, ' +
+        currentY.toFixed(2) + 'px, ' +
+        transZ.toFixed(1) + 'px) rotateX(' +
+        rotX.toFixed(2) + 'deg) rotateY(' +
+        rotY.toFixed(2) + 'deg) scale(' +
+        currentScale.toFixed(4) + ')';
+      
+      // Smoothly taper dynamic elevation shadow & brightness to neutral before merge (p: 0 -> 0.88)
+      const fxFade = 1.0 - cl(p / 0.88);
+      const shadowAlpha = (0.16 * fxFade).toFixed(3);
+      const shadowBlur = (12 * fxFade).toFixed(1);
+      const shadowY = (6 * fxFade).toFixed(1);
+      stage.style.filter =
+        'drop-shadow(0px ' + shadowY + 'px ' + shadowBlur + 'px rgba(0,0,0,' + shadowAlpha + ')) ' +
+        'brightness(' + (1.0 + 0.09 * flightLift).toFixed(3) + ') ' +
+        'contrast(' + (1.0 + 0.04 * flightLift).toFixed(3) + ')';
+      
+      // Ground shadow smoothly dissolves out during final descent so landing page stays clean
+      const groundFade = 1.0 - cl((p - 0.50) / 0.36);
+      stageShadow.style.opacity = Math.max(0, 0.52 * groundFade).toFixed(3);
+      stageShadow.style.transform = 'scale(' + (currentScale * (1.0 + 0.25 * flightLift)).toFixed(3) + ')';
+      
+      // Specular 3D gleam sweep across the metallic emblem during mid-flight
+      if (p >= 0.12 && p <= 0.78) {
+        const gp = (p - 0.12) / 0.66;
+        stageGleam.style.opacity = (Math.sin(gp * Math.PI) * 0.85).toFixed(2);
+        stageGleam.style.transform = 'translateX(' + (gp * 220 - 110).toFixed(1) + '%)';
+      } else {
+        stageGleam.style.opacity = '0';
+      }
+      
+      // Smoothly dissolve background to transparent so landing page UI fades in behind swooping logo
+      if (p >= 0.14) {
+        const bgFade = easeInOutQuart(cl((p - 0.14) / 0.58));
+        const bgAlpha = Math.max(0, 1.0 - bgFade);
+        document.body.style.backgroundColor = 'rgba(' + bgRgb + ', ' + bgAlpha.toFixed(3) + ')';
+      }
+
+      // Reveal the built-in logo right behind the settled model at p >= 0.84, then cross-dissolve seamlessly
+      if (p >= 0.84 && !targetRevealed) {
+        targetRevealed = true;
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'intro-reveal-target' }, '*');
+          }
+        } catch (e) {}
+      }
+
+      if (p >= 0.88) {
+        const crossfade = cl((p - 0.88) / 0.12);
+        stage.style.opacity = Math.max(0, 1.0 - crossfade).toFixed(3);
+      }
     }
   }
 

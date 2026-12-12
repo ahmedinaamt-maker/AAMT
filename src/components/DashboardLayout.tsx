@@ -73,7 +73,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               className="flex items-center gap-3 sm:gap-3.5 cursor-pointer group"
             >
               <img
-                data-brand-logo-target="true"
                 src={BRAND_LOGO_URL}
                 alt="Advance Auto Logo"
                 className="w-10 h-10 sm:w-12 sm:h-12 object-contain transition-transform duration-200 group-hover:scale-105"
