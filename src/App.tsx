@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { LandingView } from './components/LandingView';
 import { LoginView } from './components/LoginView';
 import {
@@ -58,19 +58,71 @@ export default function App() {
   });
   const [currentView, setCurrentView] = useState<'landing' | 'login' | 'dashboard'>(() => {
     try {
-      const saved = localStorage.getItem('aat_current_auth_user');
-      return saved ? 'dashboard' : 'landing';
+      const savedUser = localStorage.getItem('aat_current_auth_user');
+      if (savedUser) {
+        return 'dashboard';
+      }
+      const savedView = sessionStorage.getItem('aat_active_view');
+      if (savedView === 'login') {
+        return 'login';
+      }
+      return 'landing';
     } catch {
       return 'landing';
     }
   });
-  const [activeModule, setActiveModule] = useState<DashboardViewMode>('grid');
+  const [activeModule, setActiveModule] = useState<DashboardViewMode>(() => {
+    try {
+      const savedUser = localStorage.getItem('aat_current_auth_user');
+      if (!savedUser) return 'grid';
+      const savedModule = localStorage.getItem('aat_active_module') as DashboardViewMode | null;
+      const validModules: DashboardViewMode[] = [
+        'grid',
+        'search',
+        'appointments',
+        'performance',
+        'staff',
+        'access',
+        'traffic',
+        'queue',
+      ];
+      return savedModule && validModules.includes(savedModule) ? savedModule : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
   const [loginResetKey, setLoginResetKey] = useState(0);
   const [showStartupIntro, setShowStartupIntro] = useState(true);
+  const [startupIntroMode] = useState<'dock' | 'fade-center'>(() =>
+    currentView === 'landing' ? 'dock' : 'fade-center'
+  );
+  const pageLayerRef = useRef<HTMLDivElement>(null);
   const [viewFlipPhase, setViewFlipPhase] = useState<ScreenFlipPhase>('idle');
   const [moduleFlipPhase, setModuleFlipPhase] = useState<ScreenFlipPhase>('idle');
   const viewFlipTimerRef = useRef<number | null>(null);
   const moduleFlipTimerRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (showStartupIntro && startupIntroMode === 'fade-center' && pageLayerRef.current) {
+      pageLayerRef.current.style.opacity = '0';
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('aat_active_view', currentView);
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentView]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('aat_active_module', activeModule);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeModule]);
 
   useEffect(() => {
     return () => {
@@ -384,6 +436,7 @@ export default function App() {
       try {
         localStorage.removeItem('aat_current_auth_user');
         localStorage.removeItem('aat_remember_user');
+        localStorage.removeItem('aat_active_module');
         sessionStorage.clear();
       } catch {
         // ignore storage errors
@@ -543,13 +596,20 @@ export default function App() {
       {showStartupIntro && (
         <StartupIntroOverlay
           isDarkTheme={isDarkTheme}
-          mode={currentView === 'landing' ? 'dock' : 'fade-center'}
-          onComplete={() => setShowStartupIntro(false)}
+          mode={startupIntroMode}
+          onComplete={() => {
+            if (pageLayerRef.current) {
+              pageLayerRef.current.style.transition = '';
+              pageLayerRef.current.style.opacity = '';
+            }
+            setShowStartupIntro(false);
+          }}
         />
       )}
-      <GarageAmbientBackground isDarkTheme={isDarkTheme} />
-      <div className={viewFlipPhase !== 'idle' ? 'screen-flip-stage overflow-x-hidden' : ''}>
-        <div className={viewFlipClass}>
+      <div ref={pageLayerRef} data-app-page-layer="true" className="min-h-screen">
+        <GarageAmbientBackground isDarkTheme={isDarkTheme} />
+        <div className={viewFlipPhase !== 'idle' ? 'screen-flip-stage overflow-x-hidden' : ''}>
+          <div className={viewFlipClass}>
           {/* View 1: Website Landing View */}
           {currentView === 'landing' && (
             <LandingView
@@ -648,6 +708,7 @@ export default function App() {
           )}
             </DashboardLayout>
           )}
+        </div>
         </div>
       </div>
     </div>

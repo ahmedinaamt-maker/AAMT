@@ -17,7 +17,7 @@ interface DockMetrics {
 const DEFAULT_FALLBACK_DURATION_MS = 4600;
 const HARD_SAFETY_TIMEOUT_MS = 12000;
 const DOCK_TRANSITION_MS = 720;
-const FADE_CENTER_SKIP_MS = 380;
+const FADE_CENTER_SKIP_MS = 420;
 const SELF_DOCK_CROSSFADE_MS = 120;
 
 export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
@@ -73,6 +73,16 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
     dockingStartedRef.current = true;
     clearAllTimers();
 
+    if (mode === 'fade-center') {
+      const pageEl = document.querySelector<HTMLElement>('[data-app-page-layer="true"]');
+      if (pageEl) {
+        pageEl.style.transition = '';
+        pageEl.style.opacity = '';
+      }
+      onComplete();
+      return;
+    }
+
     const targetEl = document.querySelector<HTMLElement>('[data-brand-logo-target="true"]');
     if (targetEl) {
       targetEl.style.opacity = '1';
@@ -105,12 +115,39 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
         : null;
 
     if (!targetEl || mode === 'fade-center') {
+      try {
+        const doc = iframeRef.current?.contentDocument;
+        if (doc) {
+          doc.body.style.backgroundColor = 'transparent';
+          const shadow = doc.getElementById('stageShadow');
+          const gleam = doc.getElementById('stageGleam');
+          const stageEl = doc.getElementById('stage');
+          if (shadow) shadow.style.opacity = '0';
+          if (gleam) gleam.style.opacity = '0';
+          if (stageEl) {
+            stageEl.style.filter = 'none';
+            stageEl.style.transformStyle = 'flat';
+          }
+        }
+      } catch {
+        // ignore cross-origin restrictions
+      }
+
+      const pageEl = document.querySelector<HTMLElement>('[data-app-page-layer="true"]');
       setCenterSkipFade(true);
       setPhase('docking');
       window.requestAnimationFrame(() => {
+        if (pageEl) {
+          pageEl.style.transition = `opacity ${FADE_CENTER_SKIP_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+          pageEl.style.opacity = '1';
+        }
         setDockActive(true);
       });
       dockFinishTimerRef.current = window.setTimeout(() => {
+        if (pageEl) {
+          pageEl.style.transition = '';
+          pageEl.style.opacity = '';
+        }
         onComplete();
       }, FADE_CENTER_SKIP_MS);
       return;
@@ -161,6 +198,13 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === 'intro-reveal-target') {
         revealTargetLogoSmoothly();
+        return;
+      }
+      if (event.data?.type === 'intro-fade-progress' && typeof event.data.progress === 'number') {
+        const pageEl = document.querySelector<HTMLElement>('[data-app-page-layer="true"]');
+        if (pageEl) {
+          pageEl.style.opacity = String(Math.max(0, Math.min(1, event.data.progress)));
+        }
         return;
       }
       if (
@@ -253,7 +297,7 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
   };
 
   const introSrc = `${import.meta.env.BASE_URL}intro-animation.html?v=${cacheBust}&mode=${mode}`;
-  const hideBackdrop = iframeOwnsBackdrop || dockActive || selfDocked;
+  const hideBackdrop = iframeOwnsBackdrop || dockActive || selfDocked || centerSkipFade;
 
   return (
     <div
@@ -281,7 +325,7 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
             : centerSkipFade
             ? {
                 opacity: dockActive ? 0 : 1,
-                transition: `opacity ${FADE_CENTER_SKIP_MS}ms ease-out`,
+                transition: `opacity ${FADE_CENTER_SKIP_MS}ms cubic-bezier(0.4, 0, 0.2, 1)`,
               }
             : {
                 transform: dockActive

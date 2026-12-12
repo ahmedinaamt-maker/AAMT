@@ -225,12 +225,21 @@ const isFadeCenterMode = introMode === 'fade-center';
 const bgRgb = isParentDark ? '10, 10, 10' : '255, 255, 255';
 document.documentElement.style.setProperty('--bg', 'rgb(' + bgRgb + ')');
 
+const stageContainer = document.getElementById('stageContainer');
 let t0 = 0;
 let ended = false;
 let targetRevealed = false;
+let fadeCenterInitialized = false;
 let dockTargets = null;
+let parentPageLayer = null;
+try {
+  if (window.parent && window.parent !== window) {
+    parentPageLayer = window.parent.document.querySelector('[data-app-page-layer="true"]');
+  }
+} catch (e) {}
+
 const ASSEMBLE_END = 2.8;   // Assembled fully by 2.8s
-const SETTLE_DURATION = isFadeCenterMode ? 1.15 : 1.25;
+const SETTLE_DURATION = isFadeCenterMode ? 1.2 : 1.25;
 const TOTAL_DURATION = ASSEMBLE_END + SETTLE_DURATION;
 
 // Visual bounds of non-transparent motorcycle mark inside src/assets/logo.png (1675x2503)
@@ -298,32 +307,42 @@ function frame(now) {
     ? Math.min(1.0, (elapsed - ASSEMBLE_END) / SETTLE_DURATION)
     : 0;
 
-  // Gradually flatten piece Z-offsets down to 0 during Phase 2
-  const zFlatten = elapsed >= ASSEMBLE_END ? (1.0 - cl(phase2Progress / 0.72)) : 1.0;
+  // Gradually flatten piece Z-offsets down to 0
+  const zFlatten = isFadeCenterMode
+    ? (elapsed >= 2.35 ? Math.max(0, 1.0 - cl((elapsed - 2.35) / 0.45)) : 1.0)
+    : (elapsed >= ASSEMBLE_END ? (1.0 - cl(phase2Progress / 0.72)) : 1.0);
 
   // 1. Piece Assembly (up to 2.8s)
-  const pieceTime = Math.min(elapsed, ASSEMBLE_END);
-  order.forEach(id => {
-    const el = elements[id];
-    if (!el) return;
-    const s = state(id, pieceTime);
-    el.style.opacity = s.a;
-    const pz = (pieceZ[id] || 0) * zFlatten;
-    
-    if (id === 'wrench') {
-      const clipBottom = ((1 - s.rev) * 100).toFixed(2);
-      el.style.clipPath = 'inset(0 0 ' + clipBottom + '% 0)';
-      el.style.webkitClipPath = 'inset(0 0 ' + clipBottom + '% 0)';
-      el.style.transform = 'translate3d(0, ' + (s.oy * 100).toFixed(2) + '%, ' + pz.toFixed(2) + 'px) scale(' + s.sc + ')';
-    } else if (id === 'pill') {
-      el.style.transform = 'translate3d(0, ' + (s.oy * 100).toFixed(2) + '%, ' + pz.toFixed(2) + 'px) scale(' + s.sc.toFixed(3) + ')';
-    } else {
-      el.style.transform = 'translate3d(0, 0, ' + pz.toFixed(2) + 'px) scale(' + s.sc.toFixed(3) + ')';
-    }
-  });
+  if (!fadeCenterInitialized) {
+    const pieceTime = Math.min(elapsed, ASSEMBLE_END);
+    order.forEach(id => {
+      const el = elements[id];
+      if (!el) return;
+      const s = state(id, pieceTime);
+      el.style.opacity = s.a;
+      const pz = (pieceZ[id] || 0) * zFlatten;
+      
+      if (id === 'wrench') {
+        const clipBottom = ((1 - s.rev) * 100).toFixed(2);
+        el.style.clipPath = s.rev >= 0.999 ? 'none' : 'inset(0 0 ' + clipBottom + '% 0)';
+        el.style.webkitClipPath = s.rev >= 0.999 ? 'none' : 'inset(0 0 ' + clipBottom + '% 0)';
+        el.style.transform = 'translate3d(0, ' + (s.oy * 100).toFixed(2) + '%, ' + pz.toFixed(2) + 'px) scale(' + s.sc + ')';
+      } else if (id === 'pill') {
+        el.style.transform = 'translate3d(0, ' + (s.oy * 100).toFixed(2) + '%, ' + pz.toFixed(2) + 'px) scale(' + s.sc.toFixed(3) + ')';
+      } else {
+        el.style.transform = 'translate3d(0, 0, ' + pz.toFixed(2) + 'px) scale(' + s.sc.toFixed(3) + ')';
+      }
+    });
+  }
 
   if (elapsed >= 1.5 && elapsed < ASSEMBLE_END) {
-    stageShadow.style.opacity = '0.52';
+    if (isFadeCenterMode && elapsed >= 2.35) {
+      stageShadow.style.transition = 'none';
+      const shadowFade = 1.0 - cl((elapsed - 2.35) / 0.42);
+      stageShadow.style.opacity = Math.max(0, 0.52 * shadowFade).toFixed(3);
+    } else {
+      stageShadow.style.opacity = '0.52';
+    }
   }
 
   // 2. Phase 2: Either fade out right in center (when reloaded while opened) or swoop & dock (on starting)
@@ -331,29 +350,51 @@ function frame(now) {
     const p = phase2Progress;
 
     if (isFadeCenterMode) {
-      // Brief gleaming finish right in the center, then gradually increase logo transparency until it disappears
-      if (p >= 0.05 && p <= 0.55) {
-        const gp = (p - 0.05) / 0.50;
-        stageGleam.style.opacity = (Math.sin(gp * Math.PI) * 0.75).toFixed(2);
-        stageGleam.style.transform = 'translateX(' + (gp * 220 - 110).toFixed(1) + '%)';
-      } else {
+      if (!fadeCenterInitialized) {
+        fadeCenterInitialized = true;
+        document.body.style.transition = 'none';
+        document.body.style.backgroundColor = 'transparent';
+        stageShadow.style.transition = 'none';
+        stageShadow.style.opacity = '0';
+        stageShadow.style.display = 'none';
         stageGleam.style.opacity = '0';
+        stageGleam.style.display = 'none';
+        if (stageContainer) {
+          stageContainer.style.transformStyle = 'flat';
+          stageContainer.style.webkitTransformStyle = 'flat';
+        }
+        stage.style.transformStyle = 'flat';
+        stage.style.webkitTransformStyle = 'flat';
+        stage.style.isolation = 'isolate';
+        stage.style.transform = 'none';
+        stage.style.filter = 'none';
+        order.forEach(id => {
+          const el = elements[id];
+          if (!el) return;
+          el.style.transformStyle = 'flat';
+          el.style.webkitTransformStyle = 'flat';
+          el.style.transform = 'none';
+          el.style.clipPath = 'none';
+          el.style.webkitClipPath = 'none';
+        });
       }
 
-      // Gradually dissolve backdrop to reveal the opened app underneath
-      if (p >= 0.08) {
-        const bgFade = easeInOutQuart(cl((p - 0.08) / 0.58));
-        const bgAlpha = Math.max(0, 1.0 - bgFade);
-        document.body.style.backgroundColor = 'rgba(' + bgRgb + ', ' + bgAlpha.toFixed(3) + ')';
-      }
+      // Smooth 1:1 synchronized cross-dissolve:
+      // Logo transparency increases strictly within logo silhouette while hidden opened page fades in underneath
+      const fadeT = easeInOutCubic(p);
+      const logoOpacity = Math.max(0, 1.0 - fadeT);
+      const pageOpacity = Math.min(1, fadeT);
 
-      // Gradually increase transparency of the centered logo (opacity 1 -> 0)
-      const fadeProgress = easeInOutQuart(cl((p - 0.14) / 0.86));
-      const logoOpacity = Math.max(0, 1.0 - fadeProgress);
-      stage.style.opacity = logoOpacity.toFixed(3);
-      stage.style.transform = 'perspective(1200px) translate3d(0px, 0px, 0px) scale(1)';
-      stage.style.filter = 'drop-shadow(0px 4px 10px rgba(0,0,0,' + (0.12 * logoOpacity).toFixed(3) + '))';
-      stageShadow.style.opacity = (0.52 * logoOpacity).toFixed(3);
+      stage.style.opacity = logoOpacity.toFixed(4);
+      if (parentPageLayer) {
+        parentPageLayer.style.opacity = pageOpacity.toFixed(4);
+      } else {
+        try {
+          if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'intro-fade-progress', progress: pageOpacity }, '*');
+          }
+        } catch (e) {}
+      }
     } else {
       if (!dockTargets) {
         dockTargets = computeDockTargets();
