@@ -276,8 +276,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
 
   return (
-    <div className="min-h-screen bg-transparent text-neutral-900 flex flex-col justify-between selection:bg-[#1ea74d] selection:text-white relative z-10">
-      <main className="w-full max-w-md mx-auto px-6 py-6 sm:py-10 flex-1 flex flex-col justify-between">
+    <div className="min-h-screen bg-transparent text-neutral-900 flex flex-col items-center justify-center px-6 py-8 selection:bg-[#1ea74d] selection:text-white relative z-10">
+      <main className="w-full max-w-md mx-auto flex flex-col justify-center">
         <div>
           {/* Top Back Navigation (Exact match: Arrow + "Back to Selection") */}
           <div className="mb-8">
@@ -317,8 +317,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                className="w-full text-sm font-bold text-neutral-900 bg-transparent focus:outline-none"
+                placeholder="Enter username or email"
+                className="w-full text-sm font-bold text-neutral-900 placeholder:font-normal placeholder:text-neutral-400 bg-transparent focus:outline-none"
                 autoComplete="username"
               />
             </div>
@@ -398,7 +398,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </form>
         </div>
 
-        <div className="py-4 text-center">
+        <div className="pt-8 pb-2 text-center">
           <p className="text-[11px] text-neutral-400">
             Advance Auto Motor Trading &middot; Central Terminal
           </p>
@@ -445,7 +445,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     setForgotEmail(e.target.value);
                     if (forgotError) setForgotError('');
                   }}
-                  placeholder="Email or username (e.g. admin)"
+                  placeholder="Enter username or email"
                   className="w-full px-3.5 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-[#1ea74d]"
                 />
                 <div className="flex items-center justify-end gap-2 pt-2">
