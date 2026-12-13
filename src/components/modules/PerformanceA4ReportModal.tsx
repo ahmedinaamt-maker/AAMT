@@ -354,18 +354,6 @@ const A4FormSheet: React.FC<{
     ];
   }, [currentMetrics]);
 
-  const maxSingleCount = useMemo(() => {
-    if (!currentMetrics) return 1;
-    return Math.max(
-      1,
-      currentMetrics.engine_oil,
-      currentMetrics.routine,
-      currentMetrics.engine,
-      currentMetrics.accidents,
-      currentMetrics.without_parts
-    );
-  }, [currentMetrics]);
-
   const scopeLabel =
     viewMode === '1_mechanic'
       ? 'Individual Mechanic Report'
@@ -617,14 +605,15 @@ const A4FormSheet: React.FC<{
                 </div>
                 <div className="border-x border-b border-neutral-400 bg-white/80 p-3.5 space-y-2.5">
                   {singleRows.map((row) => {
-                    const widthPct = currentMetrics.total > 0 ? Math.max(2, (row.count / maxSingleCount) * 100) : 0;
+                    const rawPct = currentMetrics.total > 0 ? (row.count / currentMetrics.total) * 100 : 0;
+                    const widthPct = row.count > 0 ? Math.min(100, Math.max(1, rawPct)) : 0;
                     return (
                       <div key={row.sn} className="grid grid-cols-[155px_1fr_72px] items-center gap-3 text-[10.5px]">
                         <span className="font-bold text-neutral-800 truncate">{row.code}</span>
                         <div className="h-3.5 bg-neutral-100 border border-neutral-300 overflow-hidden">
                           <div
                             className={`h-full ${row.barColor}`}
-                            style={{ width: `${row.count > 0 ? widthPct : 0}%` }}
+                            style={{ width: `${widthPct}%` }}
                           />
                         </div>
                         <span className="font-mono font-bold text-right text-neutral-900 tabular-nums">
@@ -818,7 +807,6 @@ export const PerformanceA4ReportModal: React.FC<PerformanceA4ReportModalProps> =
           { sn: '04', code: 'ACCIDENTS', criteria: "Service with parts • Type contains 'accident'", count: currentMetrics.accidents, color: '#ec4899' },
           { sn: '05', code: 'SERVICE WITHOUT PARTS', criteria: 'Service without parts table • Unique Bike repairs', count: currentMetrics.without_parts, color: '#9333ea' },
         ];
-        const maxC = Math.max(1, ...rows.map((r) => r.count));
 
         section1Html = `
           <div class="meta-grid">
@@ -882,7 +870,8 @@ export const PerformanceA4ReportModal: React.FC<PerformanceA4ReportModalProps> =
           <div class="dist-box">
             ${rows
               .map((r) => {
-                const w = total > 0 && r.count > 0 ? Math.max(2, (r.count / maxC) * 100) : 0;
+                const rawW = total > 0 ? (r.count / total) * 100 : 0;
+                const w = r.count > 0 ? Math.min(100, Math.max(1, rawW)) : 0;
                 return `
                 <div class="dist-row">
                   <div class="dist-name">${escapeHtml(r.code)}</div>

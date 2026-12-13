@@ -1233,9 +1233,13 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
 
     const isWithoutParts = categoryKey === 'bikes_visit';
     const isWithParts = categoryKey === 'exported_reports';
+    const isTyre = categoryKey === 'tire_change_record';
 
     const voucherBandMap = new Map<string, number>();
     let nextVoucherGroupIndex = 0;
+
+    const tireTypeBandMap = new Map<string, number>();
+    let nextTireTypeGroupIndex = 0;
 
     const rowAltFlags = displayedRecords.map((row, idx) => {
       if (isWithParts) {
@@ -1260,6 +1264,31 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
 
         const fallbackBand = nextVoucherGroupIndex % 2;
         nextVoucherGroupIndex += 1;
+        return fallbackBand === 1;
+      }
+
+      if (isTyre) {
+        const rawTireType = getCellRawValue(row, {
+          key: 'tire_type',
+          fallbacks: ['tireType', 'tyre_type', 'tyreType'],
+        });
+        const tireTypeKey =
+          rawTireType !== undefined && rawTireType !== null && String(rawTireType).trim() !== ''
+            ? String(rawTireType).trim().toLowerCase()
+            : '';
+
+        if (tireTypeKey) {
+          let band = tireTypeBandMap.get(tireTypeKey);
+          if (band === undefined) {
+            band = nextTireTypeGroupIndex % 2;
+            tireTypeBandMap.set(tireTypeKey, band);
+            nextTireTypeGroupIndex += 1;
+          }
+          return band === 1;
+        }
+
+        const fallbackBand = nextTireTypeGroupIndex % 2;
+        nextTireTypeGroupIndex += 1;
         return fallbackBand === 1;
       }
 
@@ -1311,7 +1340,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
             </thead>
             <tbody className="divide-y divide-neutral-100/80">
               {displayedRecords.map((row, idx) => {
-                const useZebra = isWithoutParts || isWithParts;
+                const useZebra = isWithoutParts || isWithParts || isTyre;
                 const isAlt = rowAltFlags[idx];
                 const rowBgClass = useZebra
                   ? isAlt
