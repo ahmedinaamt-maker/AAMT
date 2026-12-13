@@ -2,6 +2,7 @@ import {
   collection, 
   doc, 
   getDocs, 
+  getDocsFromServer,
   getDoc, 
   setDoc, 
   addDoc, 
@@ -535,41 +536,197 @@ export function parseFirestoreUserModules(
   };
 }
 
-/**
- * Converts internal MemberModuleAccess into both flat uppercase Firestore fields
- * (like SEARCH_PORTAL, APPOINTMENTS, SERVICE_QUEUE) and nested modules object.
- */
-export function convertModulesToFirestoreFlatFields(modules: MemberModuleAccess): Record<string, any> {
-  const search = modules.searchPortal || { enabled: false, granular: {} as any };
-  const appt = modules.appointmentDesk || { enabled: false, granular: {} as any };
+function normalizeModuleAccess(modules: MemberModuleAccess): MemberModuleAccess {
+  const search = modules?.searchPortal || { enabled: false, granular: {} as any };
+  const appt = modules?.appointmentDesk || { enabled: false, granular: {} as any };
   const searchGran = search.granular || ({} as any);
   const apptGran = appt.granular || ({} as any);
 
-  const flat = {
-    SEARCH_PORTAL: Boolean(search.enabled),
-    SEARCH_PORTAL_OIL: Boolean(searchGran.oilChangeHistory),
-    SEARCH_PORTAL_WITHOUT_PARTS: Boolean(searchGran.servicesWithoutParts),
-    SEARCH_PORTAL_WITH_PARTS: Boolean(searchGran.servicesWithParts),
-    SEARCH_PORTAL_TYRE: Boolean(searchGran.tyreChangeHistory),
-    SEARCH_PORTAL_PHOTOS: Boolean(searchGran.photosInspections),
-    SEARCH_PORTAL_VISIT_HISTORY: Boolean(searchGran.completeVisitHistory),
-
-    APPOINTMENTS: Boolean(appt.enabled),
-    APPOINTMENTS_CONFIRMED: Boolean(apptGran.confirmedAppointments),
-    APPOINTMENTS_MANAGE: Boolean(apptGran.manageAppointments),
-
-    SERVICE_QUEUE: Boolean(modules.serviceQueueManager),
-    GARAGE_TRAFFIC: Boolean(modules.garageTrafficStatus),
-    MONTHLY_PERFORMANCE: Boolean(modules.performanceInsights),
-    STAFF_MANAGEMENT: Boolean(modules.staffManagement),
-    ACCESS_CONTROL: Boolean(modules.accessControlSettings),
+  return {
+    searchPortal: {
+      enabled: Boolean(search.enabled),
+      granular: {
+        oilChangeHistory: Boolean(searchGran.oilChangeHistory),
+        servicesWithoutParts: Boolean(searchGran.servicesWithoutParts),
+        servicesWithParts: Boolean(searchGran.servicesWithParts),
+        tyreChangeHistory: Boolean(searchGran.tyreChangeHistory),
+        photosInspections: Boolean(searchGran.photosInspections),
+        completeVisitHistory: Boolean(searchGran.completeVisitHistory),
+      },
+    },
+    appointmentDesk: {
+      enabled: Boolean(appt.enabled),
+      granular: {
+        confirmedAppointments: Boolean(apptGran.confirmedAppointments),
+        manageAppointments: Boolean(apptGran.manageAppointments),
+      },
+    },
+    serviceQueueManager: Boolean(modules?.serviceQueueManager),
+    garageTrafficStatus: Boolean(modules?.garageTrafficStatus),
+    performanceInsights: Boolean(modules?.performanceInsights),
+    staffManagement: Boolean(modules?.staffManagement),
+    accessControlSettings: Boolean(modules?.accessControlSettings),
   };
+}
+
+function buildNormalizedPermissionLookup(normalized: MemberModuleAccess): Record<string, boolean> {
+  const s = normalized.searchPortal.enabled;
+  const sg = normalized.searchPortal.granular;
+  const a = normalized.appointmentDesk.enabled;
+  const ag = normalized.appointmentDesk.granular;
 
   return {
-    ...flat,
-    permissions: flat,
-    modules: modules,
+    searchportal: s,
+    searchportaloil: sg.oilChangeHistory,
+    oilchangehistory: sg.oilChangeHistory,
+    searchportalwithoutparts: sg.servicesWithoutParts,
+    serviceswithoutparts: sg.servicesWithoutParts,
+    searchportalwithparts: sg.servicesWithParts,
+    serviceswithparts: sg.servicesWithParts,
+    searchportaltyre: sg.tyreChangeHistory,
+    tyrechangehistory: sg.tyreChangeHistory,
+    searchportalphotos: sg.photosInspections,
+    photosinspections: sg.photosInspections,
+    searchportalvisithistory: sg.completeVisitHistory,
+    completevisithistory: sg.completeVisitHistory,
+
+    appointments: a,
+    appointmentdesk: a,
+    appointmentsconfirmed: ag.confirmedAppointments,
+    confirmedappointments: ag.confirmedAppointments,
+    appointmentsmanage: ag.manageAppointments,
+    manageappointments: ag.manageAppointments,
+
+    servicequeue: normalized.serviceQueueManager,
+    servicequeuemanager: normalized.serviceQueueManager,
+    garagetraffic: normalized.garageTrafficStatus,
+    garagetrafficstatus: normalized.garageTrafficStatus,
+    monthlyperformance: normalized.performanceInsights,
+    performance: normalized.performanceInsights,
+    performanceinsights: normalized.performanceInsights,
+    staffmanagement: normalized.staffManagement,
+    staff: normalized.staffManagement,
+    accesscontrol: normalized.accessControlSettings,
+    accesscontrolsettings: normalized.accessControlSettings,
   };
+}
+
+function syncExistingPermissionContainer(
+  existing: any,
+  lookup: Record<string, boolean>,
+  baseMap?: Record<string, boolean>
+): Record<string, any> {
+  const next: Record<string, any> =
+    existing && typeof existing === 'object' && !Array.isArray(existing)
+      ? { ...existing }
+      : {};
+
+  for (const key of Object.keys(next)) {
+    const clean = key.toLowerCase().replace(/[\s\-_]/g, '');
+    if (clean in lookup) {
+      next[key] = lookup[clean];
+    }
+  }
+
+  if (baseMap) {
+    Object.assign(next, baseMap);
+  }
+  return next;
+}
+
+/**
+ * Converts internal MemberModuleAccess into canonical uppercase + snake_case Firestore fields
+ * (SEARCH_PORTAL, search_portal, permissions, modules, etc.) and synchronizes any legacy
+ * permission containers already stored on the Firestore user document.
+ */
+export function convertModulesToFirestoreFlatFields(
+  modules: MemberModuleAccess,
+  existingData?: Record<string, any>
+): Record<string, any> {
+  const normalized = normalizeModuleAccess(modules);
+  const search = normalized.searchPortal;
+  const appt = normalized.appointmentDesk;
+  const searchGran = search.granular;
+  const apptGran = appt.granular;
+
+  const upperFlat: Record<string, boolean> = {
+    SEARCH_PORTAL: search.enabled,
+    SEARCH_PORTAL_OIL: searchGran.oilChangeHistory,
+    SEARCH_PORTAL_WITHOUT_PARTS: searchGran.servicesWithoutParts,
+    SEARCH_PORTAL_WITH_PARTS: searchGran.servicesWithParts,
+    SEARCH_PORTAL_TYRE: searchGran.tyreChangeHistory,
+    SEARCH_PORTAL_PHOTOS: searchGran.photosInspections,
+    SEARCH_PORTAL_VISIT_HISTORY: searchGran.completeVisitHistory,
+
+    APPOINTMENTS: appt.enabled,
+    APPOINTMENTS_CONFIRMED: apptGran.confirmedAppointments,
+    APPOINTMENTS_MANAGE: apptGran.manageAppointments,
+
+    SERVICE_QUEUE: normalized.serviceQueueManager,
+    GARAGE_TRAFFIC: normalized.garageTrafficStatus,
+    MONTHLY_PERFORMANCE: normalized.performanceInsights,
+    STAFF_MANAGEMENT: normalized.staffManagement,
+    ACCESS_CONTROL: normalized.accessControlSettings,
+    ACCESS_CONTROL_SETTINGS: normalized.accessControlSettings,
+  };
+
+  const snakeFlat: Record<string, boolean> = {
+    search_portal: search.enabled,
+    search_portal_oil: searchGran.oilChangeHistory,
+    search_portal_without_parts: searchGran.servicesWithoutParts,
+    search_portal_with_parts: searchGran.servicesWithParts,
+    search_portal_tyre: searchGran.tyreChangeHistory,
+    search_portal_photos: searchGran.photosInspections,
+    search_portal_visit_history: searchGran.completeVisitHistory,
+
+    appointments: appt.enabled,
+    appointments_confirmed: apptGran.confirmedAppointments,
+    appointments_manage: apptGran.manageAppointments,
+
+    service_queue: normalized.serviceQueueManager,
+    garage_traffic: normalized.garageTrafficStatus,
+    monthly_performance: normalized.performanceInsights,
+    staff_management: normalized.staffManagement,
+    access_control: normalized.accessControlSettings,
+  };
+
+  const lookup = buildNormalizedPermissionLookup(normalized);
+
+  // Sync any existing alternative root alias keys on the existing Firestore document
+  const existingRootAliases: Record<string, boolean> = {};
+  if (existingData && typeof existingData === 'object') {
+    for (const key of Object.keys(existingData)) {
+      const clean = key.toLowerCase().replace(/[\s\-_]/g, '');
+      if (clean in lookup) {
+        existingRootAliases[key] = lookup[clean];
+      }
+    }
+  }
+
+  const permissionsMap = syncExistingPermissionContainer(existingData?.permissions, lookup, {
+    ...upperFlat,
+    ...snakeFlat,
+  });
+
+  const result: Record<string, any> = {
+    ...existingRootAliases,
+    ...upperFlat,
+    ...snakeFlat,
+    permissions: permissionsMap,
+    modules: normalized,
+  };
+
+  if (existingData?.permission && typeof existingData.permission === 'object') {
+    result.permission = syncExistingPermissionContainer(existingData.permission, lookup);
+  }
+  if (existingData?.module_permissions && typeof existingData.module_permissions === 'object') {
+    result.module_permissions = syncExistingPermissionContainer(existingData.module_permissions, lookup);
+  }
+  if (existingData?.access && typeof existingData.access === 'object') {
+    result.access = syncExistingPermissionContainer(existingData.access, lookup);
+  }
+
+  return result;
 }
 
 /**
@@ -639,7 +796,15 @@ export function subscribeToFirestoreUsers(
           }
 
           const isAdmin = docId.toLowerCase() === 'admin' || rawUsername.toLowerCase() === 'admin' || rawEmail === 'admin@advanceauto.com';
-          const isTv = docId.toLowerCase() === 'tv_display' || docId.toLowerCase().includes('tv') || rawUsername.toLowerCase().includes('waiting area') || rawUsername.toLowerCase().includes('tv display') || rawEmail === 'tv-display@advanceauto.com';
+          const docLow = docId.toLowerCase().trim();
+          const userLow = rawUsername.toLowerCase().trim();
+          const isTv =
+            docLow === 'tv_display' ||
+            docLow === 'tv-display' ||
+            docLow === 'tv' ||
+            userLow.includes('waiting area') ||
+            userLow.includes('tv display') ||
+            rawEmail === 'tv-display@advanceauto.com';
 
           // 2. Prevent duplicate admin profiles - delete duplicates from Firestore
           if (isAdmin) {
@@ -1272,50 +1437,315 @@ export async function migrateAutoGeneratedUserDocIds(
   return migrated;
 }
 
-/**
- * Toggle user active/revoked status
- */
-export async function updateFirestoreUserStatus(
-  userId: string,
-  status: 'Active' | 'Revoked' | 'Pending'
-): Promise<void> {
-  const userRef = doc(firestore, COLLECTION_NAME, userId);
-  await updateDoc(userRef, {
-    status,
-    updatedAt: new Date().toISOString(),
-    updatedAtTimestamp: serverTimestamp(),
-  });
+function mapSnapshotToFirestoreUsers(docs: any[]): FirestoreUser[] {
+  const users: FirestoreUser[] = [];
+  let seenAdmin = false;
+  let seenTv = false;
+
+  for (const d of docs) {
+    const data = d.data();
+    const docId = d.id;
+    const rawUsername = extractDocUsername(data, docId);
+    const explicitEmail = extractDocEmail(data);
+    const rawEmail = synthesizeDocEmail(docId, rawUsername, explicitEmail);
+
+    const isAdmin =
+      docId.toLowerCase() === 'admin' ||
+      rawUsername.toLowerCase() === 'admin' ||
+      rawEmail === 'admin@advanceauto.com';
+    const docLow = docId.toLowerCase().trim();
+    const userLow = rawUsername.toLowerCase().trim();
+    const isTv =
+      docLow === 'tv_display' ||
+      docLow === 'tv-display' ||
+      docLow === 'tv' ||
+      userLow.includes('waiting area') ||
+      userLow.includes('tv display') ||
+      rawEmail === 'tv-display@advanceauto.com';
+
+    if (isAdmin) {
+      if (seenAdmin) continue;
+      seenAdmin = true;
+      users.push({
+        id: d.id,
+        username: rawUsername || 'admin',
+        email: rawEmail || 'admin@advanceauto.com',
+        name: data.name || 'Admin',
+        displayName: data.displayName || 'Administrator',
+        description:
+          data.description ||
+          'Master administrator account with unrestricted access to all garage management modules, permissions, and security settings.',
+        badge: 'MANAGER',
+        role: 'Administrator',
+        status: 'Active',
+        modules: parseFirestoreUserModules(data, DEFAULT_ALL_MODULES_ACCESS),
+        createdAt: data.createdAt,
+        lastLogin: data.lastLogin,
+        notes: data.notes || '',
+      });
+      continue;
+    }
+
+    if (isTv) {
+      if (seenTv) continue;
+      seenTv = true;
+      users.push({
+        id: d.id,
+        username: rawUsername || 'Waiting Area TV Display',
+        email: rawEmail || 'tv-display@advanceauto.com',
+        name: data.name || 'Waiting Area TV Display',
+        displayName: data.displayName || 'Waiting Area TV Display',
+        description:
+          data.description ||
+          'Dedicated display screen account for customer waiting area live queue screen with restricted settings.',
+        badge: 'TV ONLY',
+        role: 'TV Display',
+        status: 'Active',
+        modules: parseFirestoreUserModules(data, DEFAULT_TV_MODULES_ACCESS),
+        createdAt: data.createdAt,
+        lastLogin: data.lastLogin,
+        notes: data.notes || '',
+      });
+      continue;
+    }
+
+    const badge = data.badge || (data.role === 'Administrator' ? 'MANAGER' : 'STAFF');
+    users.push({
+      id: d.id,
+      username: rawUsername || 'Team Member',
+      email: rawEmail,
+      name: data.name || data.fullName || rawUsername,
+      displayName: data.displayName || data.fullName || rawUsername,
+      description: data.description || 'Team member account with custom garage management module access.',
+      badge,
+      role: data.role || (badge === 'MANAGER' ? 'Administrator' : 'Staff Member'),
+      status: data.status === 'Revoked' ? 'Revoked' : 'Active',
+      modules: parseFirestoreUserModules(
+        data,
+        badge === 'MANAGER' ? DEFAULT_ALL_MODULES_ACCESS : DEFAULT_STAFF_MODULES_ACCESS
+      ),
+      createdAt: data.createdAt,
+      lastLogin: data.lastLogin,
+      notes: data.notes || '',
+      hasLegacyPassword: Boolean(extractDocLegacyCredential(data)),
+    });
+  }
+
+  return users;
 }
 
 /**
- * Update user doc in Firestore "users"
+ * Fetch the latest user documents directly from Firestore server "users" collection
+ */
+export async function fetchFirestoreUsers(): Promise<FirestoreUser[]> {
+  const usersCol = collection(firestore, COLLECTION_NAME);
+  let snap;
+  try {
+    snap = await getDocsFromServer(usersCol);
+  } catch {
+    snap = await getDocs(usersCol);
+  }
+  const parsed = mapSnapshotToFirestoreUsers(snap.docs);
+  if (parsed.length === 0) {
+    return DEFAULT_INITIAL_TEAM_MEMBERS.map((u, i) => ({ ...u, id: `seed-${i}` }));
+  }
+  return parsed;
+}
+
+/**
+ * Finds the primary Firestore doc and any sibling docs in "users" that represent the same account
+ * (e.g. an Android-created UID/email doc alongside a username doc) so changes stay 100% synced.
+ */
+async function resolveUserDocTargets(
+  userId: string,
+  hintEmail?: string,
+  hintUsername?: string
+): Promise<{
+  primaryRef: ReturnType<typeof doc>;
+  primaryExists: boolean;
+  primaryData: Record<string, any> | undefined;
+  siblingDocs: { ref: ReturnType<typeof doc>; data: Record<string, any> }[];
+}> {
+  const directRef = doc(firestore, COLLECTION_NAME, userId);
+  const directSnap = await getDoc(directRef);
+  let primaryRef = directRef;
+  let primaryExists = directSnap.exists();
+  let primaryData: Record<string, any> | undefined = primaryExists ? directSnap.data() : undefined;
+
+  const targetEmail = (extractDocEmail(primaryData) || hintEmail || '').trim().toLowerCase();
+  const targetUid = String(primaryData?.uid || '').trim();
+  const targetUsername = (
+    (primaryData ? extractDocUsername(primaryData, userId) : '') ||
+    hintUsername ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+
+  const siblingDocs: { ref: ReturnType<typeof doc>; data: Record<string, any> }[] = [];
+
+  try {
+    const usersSnap = await getDocs(collection(firestore, COLLECTION_NAME));
+    for (const d of usersSnap.docs) {
+      const dData = d.data();
+      const dEmail = extractDocEmail(dData);
+      const dUid = String(dData?.uid || '').trim();
+      const dUsername = extractDocUsername(dData, d.id).toLowerCase();
+
+      const matchesEmail = Boolean(targetEmail && dEmail && dEmail === targetEmail);
+      const matchesUid = Boolean(targetUid && (d.id === targetUid || dUid === targetUid));
+      const matchesUsername = Boolean(!primaryExists && targetUsername && dUsername === targetUsername);
+
+      if (!primaryExists && (matchesEmail || matchesUsername || matchesUid)) {
+        primaryRef = doc(firestore, COLLECTION_NAME, d.id);
+        primaryExists = true;
+        primaryData = dData;
+        continue;
+      }
+
+      if (d.id !== primaryRef.id && (matchesEmail || matchesUid)) {
+        siblingDocs.push({
+          ref: doc(firestore, COLLECTION_NAME, d.id),
+          data: dData,
+        });
+      }
+    }
+  } catch {
+    // Fallback cleanly to primaryRef if collection-wide scan isn't available
+  }
+
+  return { primaryRef, primaryExists, primaryData, siblingDocs };
+}
+
+async function syncExistingRtdbUserIfPresent(docId: string, payload: Record<string, any>): Promise<void> {
+  try {
+    const rtdbRef = ref(database, `${COLLECTION_NAME}/${docId}`);
+    const snap = await get(rtdbRef);
+    if (!snap.exists()) return;
+    const existing = snap.val();
+    if (!existing || typeof existing !== 'object') return;
+
+    const rtdbPayload: Record<string, any> = { ...payload };
+    delete rtdbPayload.updatedAtTimestamp;
+    delete rtdbPayload.createdAtTimestamp;
+    await rtdbUpdate(rtdbRef, rtdbPayload);
+  } catch {
+    // Ignore if RTDB rules disallow writes or node does not exist
+  }
+}
+
+/**
+ * Toggle user active/revoked status across primary and sibling Firestore "users" docs
+ */
+export async function updateFirestoreUserStatus(
+  userId: string,
+  status: 'Active' | 'Revoked' | 'Pending',
+  hint?: { email?: string; username?: string }
+): Promise<void> {
+  const { primaryRef, primaryExists, primaryData, siblingDocs } = await resolveUserDocTargets(
+    userId,
+    hint?.email,
+    hint?.username
+  );
+
+  const buildStatusPayload = (docData?: Record<string, any>) => {
+    const payload: Record<string, any> = {
+      status,
+      updatedAt: new Date().toISOString(),
+      updatedAtTimestamp: serverTimestamp(),
+    };
+    if (docData && 'isActive' in docData) {
+      payload.isActive = status === 'Active';
+    }
+    if (docData && 'active' in docData) {
+      payload.active = status === 'Active';
+    }
+    return payload;
+  };
+
+  if (primaryExists) {
+    await updateDoc(primaryRef, buildStatusPayload(primaryData));
+  } else {
+    await setDoc(primaryRef, buildStatusPayload(primaryData), { merge: true });
+  }
+
+  if (siblingDocs.length > 0) {
+    await Promise.allSettled(
+      siblingDocs.map((s) => updateDoc(s.ref, buildStatusPayload(s.data)))
+    );
+  }
+
+  syncExistingRtdbUserIfPresent(primaryRef.id, {
+    status,
+    updatedAt: new Date().toISOString(),
+  }).catch(() => {});
+}
+
+/**
+ * Update user doc in Firestore "users" collection (and keep all schema variants + sibling docs in sync
+ * so the linked Android app immediately sees every permission or profile change).
  */
 export async function updateFirestoreUser(
   userId: string,
   data: Partial<FirestoreUser> | Record<string, any>
 ): Promise<void> {
-  const userRef = doc(firestore, COLLECTION_NAME, userId);
-  
-  let flatFields: Record<string, any> = {};
-  if (data.modules) {
-    flatFields = convertModulesToFirestoreFlatFields(data.modules as MemberModuleAccess);
+  const { primaryRef, primaryExists, primaryData, siblingDocs } = await resolveUserDocTargets(
+    userId,
+    typeof data.email === 'string' ? data.email : undefined,
+    typeof data.username === 'string' ? data.username : undefined
+  );
+
+  const buildUpdatePayload = (existingDocData?: Record<string, any>) => {
+    const cleanData: Record<string, any> = { ...data };
+    Object.keys(cleanData).forEach((k) => {
+      if (cleanData[k] === undefined) {
+        delete cleanData[k];
+      }
+    });
+
+    let flatFields: Record<string, any> = {};
+    if (data.modules) {
+      flatFields = convertModulesToFirestoreFlatFields(
+        data.modules as MemberModuleAccess,
+        existingDocData
+      );
+    }
+
+    return {
+      ...cleanData,
+      ...flatFields,
+      updatedAt: new Date().toISOString(),
+      updatedAtTimestamp: serverTimestamp(),
+    };
+  };
+
+  const primaryPayload = buildUpdatePayload(primaryData);
+  if (primaryExists) {
+    await updateDoc(primaryRef, primaryPayload);
+  } else {
+    await setDoc(primaryRef, primaryPayload, { merge: true });
   }
 
-  await updateDoc(userRef, {
-    ...data,
-    ...flatFields,
-    updatedAt: new Date().toISOString(),
-    updatedAtTimestamp: serverTimestamp(),
-  });
+  if (siblingDocs.length > 0) {
+    await Promise.allSettled(
+      siblingDocs.map((s) => updateDoc(s.ref, buildUpdatePayload(s.data)))
+    );
+  }
 
-  if (data.email && (data.username || data.name || data.displayName)) {
+  syncExistingRtdbUserIfPresent(primaryRef.id, primaryPayload).catch(() => {});
+
+  const resolvedEmail = String(data.email || extractDocEmail(primaryData) || '').toLowerCase().trim();
+  const resolvedUsername = String(
+    data.username || (primaryData ? extractDocUsername(primaryData, primaryRef.id) : '') || ''
+  ).trim();
+  if (resolvedEmail && resolvedUsername) {
     recordUserDirectoryMapping({
-      id: userId,
-      username: data.username,
-      name: data.name,
-      displayName: data.displayName,
-      email: String(data.email).toLowerCase().trim(),
-      status: data.status,
+      id: primaryRef.id,
+      username: resolvedUsername,
+      name: data.name || primaryData?.name,
+      displayName: data.displayName || primaryData?.displayName,
+      email: resolvedEmail,
+      status: data.status || primaryData?.status,
     });
   }
 }

@@ -35,6 +35,7 @@ import {
   DEFAULT_STAFF_MODULES_ACCESS,
   DEFAULT_TV_MODULES_ACCESS,
   subscribeToFirestoreUsers, 
+  fetchFirestoreUsers,
   addFirestoreAuthorizedUser, 
   updateFirestoreUserStatus, 
   updateFirestoreUser, 
@@ -144,17 +145,17 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // Helper to determine if an account is a built-in protected profile (admin / TV display)
+  // Helper to determine if an account is a built-in protected system profile (admin / TV display)
   const isBuiltInProfile = (member: FirestoreUser) => {
+    const id = (member.id || '').toLowerCase().trim();
     const u = (member.username || '').toLowerCase().trim();
-    const b = (member.badge || '').toUpperCase().trim();
     const e = (member.email || '').toLowerCase().trim();
     return (
-      u === 'admin' || 
-      u === 'waiting area tv display' || 
-      b === 'TV ONLY' || 
-      b === 'MANAGER' ||
+      id === 'admin' ||
+      u === 'admin' ||
       e === 'admin@advanceauto.com' ||
+      id === 'tv_display' ||
+      u === 'waiting area tv display' ||
       e === 'tv-display@advanceauto.com'
     );
   };
@@ -164,18 +165,25 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
     setExpandedCardId((prev) => (prev === id ? null : id));
   };
 
-  // Manual Refresh
-  const handleRefresh = () => {
+  // Manual Refresh directly from Firestore server "users" collection
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
+    try {
+      const freshUsers = await fetchFirestoreUsers();
+      setUsers(freshUsers);
+      showToast('Synced live permissions with Firestore "users" collection');
+    } catch (err: any) {
+      showToast(`Sync failed: ${err?.message || 'Unable to reach Firestore'}`, 'error');
+    } finally {
       setIsRefreshing(false);
-      showToast('Synced with Firestore "users" collection');
-    }, 600);
+    }
   };
 
   // Quick inline update for a member's module access
   const handleInlineModuleUpdate = async (member: FirestoreUser, updatedModules: MemberModuleAccess) => {
     if (isBuiltInProfile(member)) return;
+
+    const previousModules = member.modules;
 
     // Optimistically update local state
     setUsers((prev) =>
@@ -183,25 +191,35 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
     );
 
     try {
-      await updateFirestoreUser(member.id, { modules: updatedModules });
-      showToast(`Module permissions updated for ${member.username}`);
+      await updateFirestoreUser(member.id, {
+        modules: updatedModules,
+        email: member.email,
+        username: member.username,
+      });
+      showToast(`Firestore "users" permissions updated for ${member.username}`);
     } catch (err: any) {
       console.error('Failed to update modules in Firestore:', err);
-      showToast(`Update error: ${err.message}`, 'error');
+      setUsers((prev) =>
+        prev.map((u) => (u.id === member.id ? { ...u, modules: previousModules } : u))
+      );
+      showToast(`Firestore update failed: ${err.message}`, 'error');
     }
   };
 
-  // Force logout for a new team member
+  // Force logout for a team member
   const handleForceLogout = async (member: FirestoreUser) => {
     if (isBuiltInProfile(member)) return;
 
     const nextStatus = member.status === 'Active' ? 'Revoked' : 'Active';
     try {
-      await updateFirestoreUserStatus(member.id, nextStatus);
+      await updateFirestoreUserStatus(member.id, nextStatus, {
+        email: member.email,
+        username: member.username,
+      });
       if (nextStatus === 'Revoked') {
-        showToast(`User "${member.username}" forced to logout. Access has been revoked.`);
+        showToast(`User "${member.username}" forced to logout. Access has been revoked in Firestore.`);
       } else {
-        showToast(`User "${member.username}" access has been restored.`);
+        showToast(`User "${member.username}" access has been restored in Firestore.`);
       }
     } catch (err: any) {
       showToast(`Failed to update status: ${err.message}`, 'error');

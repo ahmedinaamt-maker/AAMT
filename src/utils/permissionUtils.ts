@@ -20,7 +20,12 @@ export function isModulePermitted(user: AuthUser | null | undefined, moduleId: A
   if (!user) return false;
 
   // Built-in master admin account has full unrestricted access
-  if (isMasterAdmin(user) || user.badge === 'MANAGER' || (user.role as string) === 'Administrator') return true;
+  if (isMasterAdmin(user)) return true;
+
+  // Fallback for legacy manager records that have no explicit modules map yet
+  if (!user.modules && (user.badge === 'MANAGER' || (user.role as string) === 'Administrator')) {
+    return true;
+  }
 
   const raw = user as any;
   const mods = user.modules;

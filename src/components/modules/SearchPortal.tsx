@@ -1271,9 +1271,9 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
     });
 
     return (
-      <div className="w-full pb-16">
-        {/* Sub-header / metadata toolbar */}
-        <div className="flex items-center justify-between mb-2 text-xs text-neutral-500 px-1 flex-wrap gap-2">
+      <div className="w-fit min-w-[min(100%,460px)] max-w-full mx-auto pb-16">
+        {/* Sub-header / metadata toolbar aligned with centered table */}
+        <div className="flex items-center justify-between mb-2.5 text-xs text-neutral-500 px-1 flex-wrap gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-neutral-800">
               {displayedRecords.length} {displayedRecords.length === 1 ? 'record' : 'records'}
@@ -1294,22 +1294,22 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
           </div>
         </div>
 
-        {/* Responsive Table with horizontal scroll */}
-        <div className="w-full overflow-x-auto bg-white/80 backdrop-blur-[1px] rounded-xl">
-          <table className="w-full min-w-[700px] text-left border-collapse">
+        {/* Centered Graceful Table with horizontal scroll on narrow screens */}
+        <div className="w-full overflow-x-auto bg-white/90 backdrop-blur-[1px] rounded-2xl border border-neutral-200/80 shadow-xs">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-neutral-100">
+              <tr className="border-b border-neutral-200 bg-neutral-50/70">
                 {columnsToRender.map((col) => (
                   <th
                     key={col.key}
-                    className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap"
+                    className="py-3 px-4 sm:px-5 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap"
                   >
                     <div>{col.label}</div>
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100/70">
+            <tbody className="divide-y divide-neutral-100/80">
               {displayedRecords.map((row, idx) => {
                 const useZebra = isWithoutParts || isWithParts;
                 const isAlt = rowAltFlags[idx];
@@ -1324,7 +1324,11 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                     {columnsToRender.map((col) => (
                       <td
                         key={col.key}
-                        className="py-3 px-3 sm:px-4 text-xs sm:text-sm font-normal text-neutral-800 whitespace-nowrap"
+                        className={`py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm font-normal text-neutral-800 ${
+                          col.key === 'remarks' || col.key === 'job_done' || col.key === 'item_name'
+                            ? 'max-w-[260px]'
+                            : 'whitespace-nowrap'
+                        }`}
                       >
                         {formatCellValue(col.key, getCellRawValue(row, col))}
                       </td>
@@ -1705,9 +1709,9 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                   </p>
                 </div>
               ) : displayRows.length > 0 ? (
-                <div className="w-full">
-                  {/* Sub-header / metadata toolbar + Oil Export button */}
-                  <div className="flex items-center justify-between mb-2 text-xs text-neutral-500 px-1 flex-wrap gap-2">
+                <div className="w-fit min-w-[min(100%,460px)] max-w-full mx-auto">
+                  {/* Sub-header / metadata toolbar + Oil Export button aligned to table width */}
+                  <div className="flex items-center justify-between mb-2.5 text-xs text-neutral-500 px-1 flex-wrap gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-neutral-800">
                         {displayRows.length} {displayRows.length === 1 ? 'record' : 'records'}
@@ -1813,50 +1817,50 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                     </div>
                   )}
 
-                  <div className="w-full overflow-x-auto bg-white/80 backdrop-blur-[1px] rounded-xl">
-                    <table className="w-full min-w-[620px] text-left border-collapse">
+                  <div className="w-full overflow-x-auto bg-white/90 backdrop-blur-[1px] rounded-2xl border border-neutral-200/80 shadow-xs">
+                    <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="border-b border-neutral-200 bg-neutral-50/60">
-                          <th className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
+                        <tr className="border-b border-neutral-200 bg-neutral-50/70">
+                          <th className="py-3 px-4 sm:px-5 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
                             Date
                           </th>
-                          <th className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
+                          <th className="py-3 px-4 sm:px-5 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
                             Bike No.
                           </th>
-                          <th className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
+                          <th className="py-3 px-4 sm:px-5 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
                             Kilometer
                           </th>
-                          <th className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
+                          <th className="py-3 px-4 sm:px-5 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
                             Next oil change
                           </th>
-                          <th className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
+                          <th className="py-3 px-4 sm:px-5 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
                             KM Driven
                           </th>
-                          <th className="py-3 px-3 sm:px-4 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
+                          <th className="py-3 px-4 sm:px-5 text-[#1ea74d] text-xs sm:text-sm font-bold whitespace-nowrap">
                             Remarks
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-neutral-100/70">
+                      <tbody className="divide-y divide-neutral-100/80">
                         {displayRows.map((row, idx) => {
                           const rowStyle = getOilRowStyle(row.kmDrivenNum, idx);
                           return (
                             <tr key={idx} className={rowStyle.trClass}>
-                              <td className={`py-3 px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap ${rowStyle.textClass}`}>
+                              <td className={`py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm whitespace-nowrap ${rowStyle.textClass}`}>
                                 {row.formattedDate}
                               </td>
-                              <td className={`py-3 px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap ${rowStyle.textClass}`}>
+                              <td className={`py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm whitespace-nowrap tabular-nums ${rowStyle.textClass}`}>
                                 {row.bikeNumber}
                               </td>
-                              <td className={`py-3 px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap font-mono ${rowStyle.textClass}`}>
+                              <td className={`py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm whitespace-nowrap font-mono tabular-nums ${rowStyle.textClass}`}>
                                 {row.formattedKm}
                               </td>
-                              <td className={`py-3 px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap font-mono ${rowStyle.textClass}`}>
+                              <td className={`py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm whitespace-nowrap font-mono tabular-nums ${rowStyle.textClass}`}>
                                 {row.formattedNextKm}
                               </td>
-                              <td className="py-3 px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap">
+                              <td className="py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm whitespace-nowrap">
                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className={`font-mono font-bold ${rowStyle.textClass}`}>
+                                  <span className={`font-mono font-bold tabular-nums ${rowStyle.textClass}`}>
                                     {row.kmDriven}
                                   </span>
                                   {rowStyle.badgeText && (
@@ -1866,7 +1870,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                                   )}
                                 </div>
                               </td>
-                              <td className={`py-3 px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap ${row.kmDrivenNum > 3000 ? 'text-red-950 font-medium' : 'text-neutral-500'}`}>
+                              <td className={`py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm max-w-[240px] ${row.kmDrivenNum > 3000 ? 'text-red-950 font-medium' : 'text-neutral-500'}`}>
                                 {row.displayRemarks}
                               </td>
                             </tr>
