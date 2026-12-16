@@ -78,7 +78,7 @@ interface SearchPortalProps {
   onUpdateVehicle?: (updated: VehicleRecord) => void;
 }
 
-type TabType = 'oil_change' | 'without_parts' | 'with_parts' | 'tyre' | 'photos' | 'visit_history';
+type TabType = 'with_parts' | 'oil_change' | 'without_parts' | 'tyre' | 'photos' | 'visit_history';
 
 interface BikeRecord {
   bikeNo: string;
@@ -502,13 +502,13 @@ export function getOilRowStyle(kmDrivenNum: number = 0, idx: number): OilRowStyl
 export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [] }) => {
   const [bikeQuery, setBikeQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState<number>(2026);
-  const [activeTab, setActiveTab] = useState<TabType>('oil_change');
+  const [activeTab, setActiveTab] = useState<TabType>('with_parts');
   const [searchedBike, setSearchedBike] = useState<BikeRecord | null>(null);
 
   // Auto-switch to first permitted tab if currently selected tab is not permitted
   useEffect(() => {
     if (user && !isSearchSubmodulePermitted(user, activeTab)) {
-      const allTabs: TabType[] = ['oil_change', 'without_parts', 'with_parts', 'tyre', 'photos', 'visit_history'];
+      const allTabs: TabType[] = ['with_parts', 'oil_change', 'without_parts', 'tyre', 'photos', 'visit_history'];
       const firstPermitted = allTabs.find((t) => isSearchSubmodulePermitted(user, t));
       if (firstPermitted) {
         setActiveTab(firstPermitted);
@@ -932,6 +932,20 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
 
   const serviceCategories = [
     {
+      id: 'with_parts' as TabType,
+      label: 'With Parts',
+      icon: <ShoppingCart className="w-4 h-4 text-purple-600" />,
+      iconWhite: <ShoppingCart className="w-4 h-4 text-white stroke-[2.4]" />,
+      activeBorder: 'border-purple-600',
+      ringColor: 'ring-purple-600/30',
+      liquid: {
+        fill: '#9333ea',
+        light: 'rgba(147, 51, 234, 0.12)',
+        waveFront: '#9333ea',
+        waveBack: '#c084fc',
+      },
+    },
+    {
       id: 'oil_change' as TabType,
       label: 'Oil Change',
       icon: <Wrench className="w-4 h-4 text-[#1ea74d]" />,
@@ -957,20 +971,6 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
         light: 'rgba(14, 165, 233, 0.12)',
         waveFront: '#0284c7',
         waveBack: '#38bdf8',
-      },
-    },
-    {
-      id: 'with_parts' as TabType,
-      label: 'With Parts',
-      icon: <ShoppingCart className="w-4 h-4 text-purple-600" />,
-      iconWhite: <ShoppingCart className="w-4 h-4 text-white stroke-[2.4]" />,
-      activeBorder: 'border-purple-600',
-      ringColor: 'ring-purple-600/30',
-      liquid: {
-        fill: '#9333ea',
-        light: 'rgba(147, 51, 234, 0.12)',
-        waveFront: '#9333ea',
-        waveBack: '#c084fc',
       },
     },
     {
@@ -1930,7 +1930,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
           </h3>
 
           <p className="text-xs sm:text-sm text-neutral-500 max-w-sm leading-relaxed mb-6">
-            Enter a bike number above and tap Search to query live service logs from Cloudflare Worker (<code className="font-mono text-[#1ea74d]">engine_oil</code>)
+            Enter a bike number above and tap Search to query live service, parts, and tyre history records.
           </p>
 
           {/* Quick demo pills */}
