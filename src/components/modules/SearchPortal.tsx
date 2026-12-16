@@ -35,7 +35,8 @@ import {
   Download,
   Printer,
   FileSpreadsheet,
-  FileText
+  FileText,
+  Filter
 } from 'lucide-react';
 import { TireMileageCalculatorModal } from './TireMileageCalculatorModal';
 import {
@@ -524,10 +525,36 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
   const [oilExportToast, setOilExportToast] = useState<string | null>(null);
   const oilExportRef = useRef<HTMLDivElement | null>(null);
 
+  // With Parts item filter state
+  const [withPartsItemFilter, setWithPartsItemFilter] = useState<string>('all');
+  const [showWithPartsFilterMenu, setShowWithPartsFilterMenu] = useState(false);
+  const [withPartsMenuSearch, setWithPartsMenuSearch] = useState('');
+  const withPartsFilterRef = useRef<HTMLDivElement | null>(null);
+  const withPartsSearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setWithPartsItemFilter('all');
+    setShowWithPartsFilterMenu(false);
+    setWithPartsMenuSearch('');
+  }, [searchedBike?.bikeNo, selectedYear, activeTab]);
+
+  useEffect(() => {
+    if (showWithPartsFilterMenu) {
+      setWithPartsMenuSearch('');
+      const timer = window.setTimeout(() => {
+        withPartsSearchInputRef.current?.focus();
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [showWithPartsFilterMenu]);
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (oilExportRef.current && !oilExportRef.current.contains(e.target as Node)) {
         setShowOilExportMenu(false);
+      }
+      if (withPartsFilterRef.current && !withPartsFilterRef.current.contains(e.target as Node)) {
+        setShowWithPartsFilterMenu(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -1168,9 +1195,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       );
     }
 
-    const displayedRecords = records;
-
-    if (displayedRecords.length === 0) {
+    if (records.length === 0) {
       return (
         <div className="py-16 text-center text-xs text-neutral-500">
           <p className="text-sm font-semibold text-neutral-800 mb-1">
@@ -1204,16 +1229,6 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       { key: 'bike_number', label: 'Bike No.', fallbacks: ['bikeNumber'] },
     ];
 
-    const sampleRecord = displayedRecords[0];
-    const columnsToRender: { key: string; label: string; fallbacks?: string[] }[] =
-      categoryKey === 'bikes_visit'
-        ? WITHOUT_PARTS_COLS
-        : categoryKey === 'exported_reports'
-        ? WITH_PARTS_COLS
-        : Object.keys(sampleRecord)
-            .filter((k) => k !== 'created_at' && k !== 'id' && k !== 'sheet_row')
-            .map((k) => ({ key: k, label: getColumnHeader(k) }));
-
     const getCellRawValue = (
       row: CloudflareHistoryRecord,
       col: { key: string; fallbacks?: string[] }
@@ -1234,6 +1249,53 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
     const isWithoutParts = categoryKey === 'bikes_visit';
     const isWithParts = categoryKey === 'exported_reports';
     const isTyre = categoryKey === 'tire_change_record';
+
+    // Build distinct part names dropdown list from all records in With Parts results
+    const partCountMap = new Map<string, { label: string; count: number }>();
+    if (isWithParts) {
+      for (const row of records) {
+        const rawPart = getCellRawValue(row, { key: 'item_name', fallbacks: ['itemName'] });
+        const partLabel = rawPart !== undefined && rawPart !== null ? String(rawPart).trim() : '';
+        if (!partLabel) continue;
+        const normKey = partLabel.toLowerCase();
+        const existing = partCountMap.get(normKey);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          partCountMap.set(normKey, { label: partLabel, count: 1 });
+        }
+      }
+    }
+
+    const partOptions = Array.from(partCountMap.entries())
+      .map(([key, info]) => ({ key, label: info.label, count: info.count }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+
+    const activePartKey =
+      isWithParts && withPartsItemFilter !== 'all' && partCountMap.has(withPartsItemFilter)
+        ? withPartsItemFilter
+        : 'all';
+    const activePartLabel =
+      activePartKey !== 'all' ? partCountMap.get(activePartKey)?.label || '' : '';
+
+    const displayedRecords =
+      isWithParts && activePartKey !== 'all'
+        ? records.filter((row) => {
+            const rawPart = getCellRawValue(row, { key: 'item_name', fallbacks: ['itemName'] });
+            const partLabel = rawPart !== undefined && rawPart !== null ? String(rawPart).trim().toLowerCase() : '';
+            return partLabel === activePartKey;
+          })
+        : records;
+
+    const sampleRecord = displayedRecords[0] || records[0];
+    const columnsToRender: { key: string; label: string; fallbacks?: string[] }[] =
+      categoryKey === 'bikes_visit'
+        ? WITHOUT_PARTS_COLS
+        : categoryKey === 'exported_reports'
+        ? WITH_PARTS_COLS
+        : Object.keys(sampleRecord)
+            .filter((k) => k !== 'created_at' && k !== 'id' && k !== 'sheet_row')
+            .map((k) => ({ key: k, label: getColumnHeader(k) }));
 
     const voucherBandMap = new Map<string, number>();
     let nextVoucherGroupIndex = 0;
@@ -1305,7 +1367,9 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
         <div className="flex items-center justify-between mb-2.5 text-xs text-neutral-500 px-1 flex-wrap gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-bold text-neutral-800">
-              {displayedRecords.length} {displayedRecords.length === 1 ? 'record' : 'records'}
+              {activePartKey !== 'all'
+                ? `${displayedRecords.length} of ${records.length} records`
+                : `${displayedRecords.length} ${displayedRecords.length === 1 ? 'record' : 'records'}`}
             </span>
             <span className="text-neutral-400">&bull;</span>
             <span className="text-neutral-600">Year {selectedYear}</span>
@@ -1321,6 +1385,193 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
               </span>
             )}
           </div>
+
+          {/* Right side of results table toolbar: Part Name Filter Dropdown (With Parts) */}
+          {isWithParts && partOptions.length > 0 && (
+            <div className="flex items-center gap-1.5 relative" ref={withPartsFilterRef}>
+              {activePartKey !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWithPartsItemFilter('all');
+                    setShowWithPartsFilterMenu(false);
+                  }}
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[#147a37] cursor-pointer transition-colors"
+                  title="Clear part filter"
+                  aria-label="Clear part filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowWithPartsFilterMenu((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold shadow-2xs cursor-pointer transition-colors ${
+                  activePartKey !== 'all'
+                    ? 'border-[#1ea74d]/60 bg-emerald-50/80 hover:bg-emerald-100/70 text-[#147a37]'
+                    : 'border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800'
+                }`}
+              >
+                <Filter className="w-3.5 h-3.5 text-[#1ea74d] shrink-0" />
+                <span className="max-w-[180px] sm:max-w-[240px] truncate">
+                  {activePartKey === 'all' ? 'Filter by Part' : activePartLabel}
+                </span>
+                <ChevronDown className="w-3 h-3 text-neutral-500 shrink-0" />
+              </button>
+
+              {showWithPartsFilterMenu && (() => {
+                const menuQuery = withPartsMenuSearch.trim().toLowerCase();
+                const escapedQuery = menuQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const wordPrefixRegex = menuQuery
+                  ? new RegExp(`(?:^|[\\s,(/\\-])${escapedQuery}`)
+                  : null;
+
+                const filteredPartOptions = menuQuery
+                  ? partOptions
+                      .map((part) => {
+                        const lower = part.label.toLowerCase();
+                        let rank = -1;
+                        if (lower.startsWith(menuQuery)) {
+                          rank = 0;
+                        } else if (wordPrefixRegex && wordPrefixRegex.test(lower)) {
+                          rank = 1;
+                        } else if (menuQuery.length >= 2 && lower.includes(menuQuery)) {
+                          rank = 2;
+                        }
+                        return { part, rank };
+                      })
+                      .filter((entry) => entry.rank >= 0)
+                      .sort((a, b) => a.rank - b.rank || a.part.label.localeCompare(b.part.label))
+                      .map((entry) => entry.part)
+                  : partOptions;
+
+                return (
+                  <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-80 bg-white border border-neutral-200 rounded-2xl shadow-xl z-20 py-1.5 animate-in fade-in zoom-in-95 duration-100">
+                    {/* Search input to filter dropdown part names */}
+                    <div className="px-2.5 pt-1 pb-2 border-b border-neutral-100">
+                      <div className="relative flex items-center">
+                        <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 pointer-events-none" />
+                        <input
+                          ref={withPartsSearchInputRef}
+                          type="text"
+                          value={withPartsMenuSearch}
+                          onChange={(e) => setWithPartsMenuSearch(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              e.preventDefault();
+                              if (withPartsMenuSearch) {
+                                setWithPartsMenuSearch('');
+                              } else {
+                                setShowWithPartsFilterMenu(false);
+                              }
+                            } else if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (filteredPartOptions.length > 0) {
+                                setWithPartsItemFilter(filteredPartOptions[0].key);
+                                setShowWithPartsFilterMenu(false);
+                              }
+                            }
+                          }}
+                          placeholder="Type to search parts..."
+                          className="w-full pl-8 pr-7 py-1.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-medium text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-[#1ea74d] focus:bg-white transition-colors"
+                        />
+                        {withPartsMenuSearch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWithPartsMenuSearch('');
+                              withPartsSearchInputRef.current?.focus();
+                            }}
+                            className="absolute right-2 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+                            aria-label="Clear part search"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                      {menuQuery
+                        ? `Matching Parts (${filteredPartOptions.length} of ${partOptions.length})`
+                        : `Parts in Results (${partOptions.length})`}
+                    </div>
+
+                    <div className="max-h-72 overflow-y-auto">
+                      {!menuQuery && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWithPartsItemFilter('all');
+                              setShowWithPartsFilterMenu(false);
+                            }}
+                            className={`w-full px-3.5 py-2 text-left text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                              activePartKey === 'all'
+                                ? 'bg-emerald-50 text-[#147a37]'
+                                : 'text-neutral-700 hover:bg-neutral-50'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <Check
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  activePartKey === 'all' ? 'opacity-100 text-[#1ea74d]' : 'opacity-0'
+                                }`}
+                              />
+                              <span>All Parts</span>
+                            </span>
+                            <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-neutral-100 text-neutral-600 shrink-0">
+                              {records.length}
+                            </span>
+                          </button>
+
+                          <div className="my-1 border-t border-neutral-100" />
+                        </>
+                      )}
+
+                      {filteredPartOptions.length === 0 ? (
+                        <div className="px-3.5 py-5 text-center text-xs text-neutral-400">
+                          No parts match &ldquo;{withPartsMenuSearch}&rdquo;
+                        </div>
+                      ) : (
+                        filteredPartOptions.map((part) => {
+                          const isSelected = activePartKey === part.key;
+                          return (
+                            <button
+                              key={part.key}
+                              type="button"
+                              onClick={() => {
+                                setWithPartsItemFilter(part.key);
+                                setShowWithPartsFilterMenu(false);
+                              }}
+                              className={`w-full px-3.5 py-2 text-left text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                isSelected
+                                  ? 'bg-emerald-50 text-[#147a37] font-bold'
+                                  : 'text-neutral-700 hover:bg-neutral-50'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2 min-w-0">
+                                <Check
+                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                    isSelected ? 'opacity-100 text-[#1ea74d]' : 'opacity-0'
+                                  }`}
+                                />
+                                <span className="truncate">{part.label}</span>
+                              </span>
+                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-neutral-100 text-neutral-600 shrink-0">
+                                {part.count}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </div>
 
         {/* Centered Graceful Table with horizontal scroll on narrow screens */}

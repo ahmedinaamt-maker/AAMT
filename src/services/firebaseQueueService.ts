@@ -12,6 +12,7 @@ import {
   where,
   writeBatch,
   deleteField,
+  Timestamp,
 } from 'firebase/firestore';
 
 export const FIRESTORE_ACTIVE_QUEUE_COLLECTION = 'active_queue';
@@ -248,6 +249,12 @@ export function pickDateString(
 }
 
 export const ENTRY_MILLIS_KEYS = [
+  'enteredAt',
+  'entered_at',
+  'enteredTimestamp',
+  'entered_timestamp',
+  'enteredTimeMillis',
+  'entered_time_millis',
   'entryTimeMillis',
   'entry_time_millis',
   'entryTimestamp',
@@ -785,9 +792,54 @@ export async function updateBikeStatusInActiveQueue(
   }
 }
 
+function buildMatchingTimeValue(existingVal: any, newEntryTimeMillis: number, newArrivalTime: string): any {
+  if (existingVal && typeof existingVal === 'object') {
+    if (typeof existingVal.toMillis === 'function' || typeof existingVal.seconds === 'number' || typeof existingVal._seconds === 'number') {
+      return Timestamp.fromMillis(newEntryTimeMillis);
+    }
+  }
+  if (typeof existingVal === 'number') {
+    return existingVal >= 1e11 ? newEntryTimeMillis : Math.floor(newEntryTimeMillis / 1000);
+  }
+  if (typeof existingVal === 'string') {
+    const trimmed = existingVal.trim();
+    if (/^\d{10}$/.test(trimmed)) return String(Math.floor(newEntryTimeMillis / 1000));
+    if (/^\d{12,13}$/.test(trimmed)) return String(newEntryTimeMillis);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return new Date(newEntryTimeMillis).toISOString();
+    return newArrivalTime;
+  }
+  return newEntryTimeMillis;
+}
+
+function buildMatchingDateValue(existingVal: any, newEntryTimeMillis: number, newDate: string): any {
+  if (existingVal && typeof existingVal === 'object') {
+    if (typeof existingVal.toMillis === 'function' || typeof existingVal.seconds === 'number' || typeof existingVal._seconds === 'number') {
+      return Timestamp.fromMillis(newEntryTimeMillis);
+    }
+  }
+  if (typeof existingVal === 'number') {
+    return existingVal >= 1e11 ? newEntryTimeMillis : Math.floor(newEntryTimeMillis / 1000);
+  }
+  if (typeof existingVal === 'string') {
+    const trimmed = existingVal.trim();
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) return new Date(newEntryTimeMillis).toISOString();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const d = new Date(newEntryTimeMillis);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    return newDate;
+  }
+  return newDate;
+}
+
 /**
- * Update bike arrival time & entry timestamp in Firestore collection "active_queue"
- * Clears any manual queueOrder override so the card sorts strictly by arrival time.
+ * Update bike arrival time & entry timestamp in Firestore collection "active_queue".
+ * Updates canonical Web fields AND mirrors existing Android timestamp/time/date fields
+ * on the document, plus keeps queueOrder synchronized chronologically so both Web and
+ * linked Android clients display the updated time-ordered queue with zero code changes.
  */
 export async function updateBikeArrivalTimeInActiveQueue(
   bikeId: string,
@@ -796,19 +848,81 @@ export async function updateBikeArrivalTimeInActiveQueue(
   newDate?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const colRef = collection(firestore, FIRESTORE_ACTIVE_QUEUE_COLLECTION);
+    const targetRef = doc(firestore, FIRESTORE_ACTIVE_QUEUE_COLLECTION, bikeId);
+    const [targetSnap, allSnap] = await Promise.all([getDoc(targetRef), getDocs(colRef)]);
+
     const payload: Record<string, any> = {
-      entryTimeMillis: newEntryTimeMillis,
-      arrivalTime: newArrivalTime,
-      queueOrder: deleteField(),
       originalArrivalTimestamp: deleteField(),
     };
-    if (newDate) {
-      payload.date = newDate;
+    let updatedAnyTimeField = false;
+
+    if (targetSnap.exists()) {
+      const existing = targetSnap.data() || {};
+      const entryKeySet = new Set(ENTRY_MILLIS_KEYS);
+      const arrivalKeySet = new Set(ARRIVAL_TIME_KEYS);
+      const dateKeySet = new Set(DATE_KEYS);
+
+      for (const [k, v] of Object.entries(existing)) {
+        if (v === undefined || v === null) continue;
+        if (k === 'originalArrivalTimestamp') continue;
+        if (arrivalKeySet.has(k) || entryKeySet.has(k)) {
+          payload[k] = buildMatchingTimeValue(v, newEntryTimeMillis, newArrivalTime);
+          updatedAnyTimeField = true;
+        } else if (newDate && dateKeySet.has(k)) {
+          payload[k] = buildMatchingDateValue(v, newEntryTimeMillis, newDate);
+        }
+      }
     }
-    await updateDoc(doc(firestore, FIRESTORE_ACTIVE_QUEUE_COLLECTION, bikeId), payload);
+
+    if (!updatedAnyTimeField) {
+      payload.enteredAt = Timestamp.fromMillis(newEntryTimeMillis);
+    }
+
+    // Keep queueOrder consistent across active_queue if any documents carry queueOrder
+    const docsWithOrder = allSnap.docs.filter((d) => {
+      if (d.id.startsWith('_')) return false;
+      const q = d.data()?.queueOrder;
+      return q !== undefined && q !== null && !Number.isNaN(Number(q));
+    });
+    const activeDocs = allSnap.docs.filter((d) => !d.id.startsWith('_'));
+
+    const batch = writeBatch(firestore);
+
+    if (activeDocs.length > 1 && docsWithOrder.length === activeDocs.length) {
+      // Android or caller maintains sequential queueOrder on every document: recompute 1..N chronologically
+      const sortedDocs = activeDocs
+        .map((d) => {
+          const parsed = parseSingleActiveQueueRecord(d.id, d.data());
+          const effectiveMillis =
+            d.id === bikeId ? newEntryTimeMillis : parsed?.entryTimeMillis ?? Date.now();
+          return { docSnap: d, effectiveMillis };
+        })
+        .sort((a, b) => a.effectiveMillis - b.effectiveMillis);
+
+      sortedDocs.forEach((entry, idx) => {
+        const nextOrder = idx + 1;
+        if (entry.docSnap.id === bikeId) {
+          batch.update(entry.docSnap.ref, { ...payload, queueOrder: nextOrder });
+        } else if (Number(entry.docSnap.data()?.queueOrder) !== nextOrder) {
+          batch.update(entry.docSnap.ref, { queueOrder: nextOrder });
+        }
+      });
+    } else {
+      // Clear any manual queueOrder overrides so all clients sort strictly by entryTimeMillis
+      payload.queueOrder = deleteField();
+      batch.update(targetRef, payload);
+      docsWithOrder.forEach((d) => {
+        if (d.id !== bikeId) {
+          batch.update(d.ref, { queueOrder: deleteField() });
+        }
+      });
+    }
+
+    await batch.commit();
     return { success: true };
   } catch (err: any) {
-    console.warn('Firestore updateDoc (time) for active_queue failed:', err);
+    console.warn('Firestore update (time) for active_queue failed:', err);
     return { success: false, error: err?.message || 'Failed to update bike arrival time in Firestore' };
   }
 }
