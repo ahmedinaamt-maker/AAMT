@@ -34,6 +34,7 @@ import {
   addBikeToActiveQueue,
   removeBikeFromActiveQueue,
   updateBikeStatusInActiveQueue,
+  updateBikeArrivalTimeInActiveQueue,
   FirebaseActiveQueueRecord,
   subscribeToInProgress,
   fetchInProgressQueue,
@@ -97,6 +98,69 @@ export interface InServicingBikeItem {
   notes?: string;
   pushedBack?: boolean;
   silent?: boolean;
+}
+
+function sortActiveQueueItems(list: ActiveBikeItem[]): ActiveBikeItem[] {
+  const sorted = [...list].sort((a, b) => {
+    if (typeof a.queueOrder === 'number' && typeof b.queueOrder === 'number') {
+      return a.queueOrder - b.queueOrder;
+    }
+    if (typeof a.queueOrder === 'number') return -1;
+    if (typeof b.queueOrder === 'number') return 1;
+    return a.arrivedTimestamp - b.arrivedTimestamp;
+  });
+  const seen = new Set<string>();
+  return sorted.filter((item) => {
+    if (seen.has(item.bikeNumber)) return false;
+    seen.add(item.bikeNumber);
+    return true;
+  });
+}
+
+function extractTimeInputValue(item: ActiveBikeItem): string {
+  const raw = String(item.arrivedTime || '').trim();
+  const match = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+  if (match) {
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const meridiem = match[3]?.toUpperCase();
+    if (meridiem === 'PM' && hours < 12) hours += 12;
+    if (meridiem === 'AM' && hours === 12) hours = 0;
+    if (!Number.isNaN(hours) && !Number.isNaN(minutes) && hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+      return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    }
+  }
+  const d = new Date(item.arrivedTimestamp || Date.now());
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function buildUpdatedArrivalTimestamp(
+  item: ActiveBikeItem,
+  hhmm: string
+): { entryTimeMillis: number; arrivalTime: string; date: string } | null {
+  const parts = hhmm.trim().match(/^(\d{2}):(\d{2})$/);
+  if (!parts) return null;
+  const hours = parseInt(parts[1], 10);
+  const minutes = parseInt(parts[2], 10);
+  if (Number.isNaN(hours) || Number.isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    return null;
+  }
+
+  let baseDate = new Date(item.arrivedTimestamp && !Number.isNaN(item.arrivedTimestamp) ? item.arrivedTimestamp : Date.now());
+  if (item.date) {
+    const parsedDayMs = Date.parse(item.date);
+    if (!Number.isNaN(parsedDayMs)) {
+      const parsedDay = new Date(parsedDayMs);
+      baseDate = new Date(parsedDay.getFullYear(), parsedDay.getMonth(), parsedDay.getDate());
+    }
+  }
+  baseDate.setHours(hours, minutes, 0, 0);
+
+  return {
+    entryTimeMillis: baseDate.getTime(),
+    arrivalTime: formatQueueTime(baseDate),
+    date: item.date || formatQueueDate(baseDate),
+  };
 }
 
 export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
@@ -253,6 +317,16 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [isAddingBike, setIsAddingBike] = useState(false);
 
+  // 12. Invisible triple-click time editor state (Active Queue cards)
+  const timeClickTrackerRef = React.useRef<{ itemId: string; count: number; lastTs: number }>({
+    itemId: '',
+    count: 0,
+    lastTs: 0,
+  });
+  const [timeEditTarget, setTimeEditTarget] = useState<ActiveBikeItem | null>(null);
+  const [editTimeValue, setEditTimeValue] = useState('');
+  const [isSavingEditedTime, setIsSavingEditedTime] = useState(false);
+
   // Live Granular Subscription to Cloud Firestore collection "active_queue"
   useEffect(() => {
     const mapActive = (r: FirebaseActiveQueueRecord): ActiveBikeItem => {
@@ -270,22 +344,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
       };
     };
 
-    const sortActive = (list: ActiveBikeItem[]) => {
-      const sorted = [...list].sort((a, b) => {
-        if (typeof a.queueOrder === 'number' && typeof b.queueOrder === 'number') {
-          return a.queueOrder - b.queueOrder;
-        }
-        if (typeof a.queueOrder === 'number') return -1;
-        if (typeof b.queueOrder === 'number') return 1;
-        return a.arrivedTimestamp - b.arrivedTimestamp;
-      });
-      const seen = new Set<string>();
-      return sorted.filter((item) => {
-        if (seen.has(item.bikeNumber)) return false;
-        seen.add(item.bikeNumber);
-        return true;
-      });
-    };
+    const sortActive = (list: ActiveBikeItem[]) => sortActiveQueueItems(list);
 
     const unsubscribe = subscribeToActiveQueue(
       {
@@ -531,16 +590,19 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
         fetchReadyForPickup(),
       ]);
 
-      const mappedQueue: ActiveBikeItem[] = queueRecords.map((r) => ({
-        id: r.id,
-        bikeNumber: r.bikeNumber,
-        arrivedTime: r.arrivalTime,
-        arrivedTimestamp: r.entryTimeMillis,
-        status: r.status || 'QUEUED',
-        date: r.date,
-        jobCardId: r.jobCardId || `JC-${r.bikeNumber}`,
-        notes: r.notes || '',
-      }));
+      const mappedQueue: ActiveBikeItem[] = sortActiveQueueItems(
+        queueRecords.map((r) => ({
+          id: r.id,
+          bikeNumber: r.bikeNumber,
+          arrivedTime: r.arrivalTime,
+          arrivedTimestamp: r.entryTimeMillis,
+          status: r.status || 'QUEUED',
+          date: r.date,
+          jobCardId: r.jobCardId || `JC-${r.bikeNumber}`,
+          notes: r.notes || '',
+          queueOrder: r.queueOrder,
+        }))
+      );
 
       const mappedInProgress: InServicingBikeItem[] = inProgressRecords.map((r) => ({
         id: r.id,
@@ -614,13 +676,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   }, [inServicingBikes]);
 
   const displayActiveQueue = useMemo(() => {
-    const seen = new Set<string>();
-    return activeQueue.filter((b) => {
-      const clean = b.bikeNumber.replace(/^#/, '').trim();
-      if (!clean || seen.has(clean)) return false;
-      seen.add(clean);
-      return true;
-    });
+    return sortActiveQueueItems(activeQueue);
   }, [activeQueue]);
 
   const displayReadyBikes = useMemo(() => {
@@ -736,6 +792,99 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
       showToast(`Status updated to ${nextStatus}`);
     } catch (err) {
       showToast('Failed to update bike status');
+    }
+  };
+
+  // Hidden triple-click trigger on Active Queue card time
+  const handleTimeSpanClick = (e: React.MouseEvent<HTMLElement>, item: ActiveBikeItem) => {
+    const now = Date.now();
+    const prev = timeClickTrackerRef.current;
+    const nextCount = prev.itemId === item.id && now - prev.lastTs <= 650 ? prev.count + 1 : 1;
+    timeClickTrackerRef.current = { itemId: item.id, count: nextCount, lastTs: now };
+
+    if (e.detail >= 3 || nextCount >= 3) {
+      timeClickTrackerRef.current = { itemId: '', count: 0, lastTs: 0 };
+      if (typeof window !== 'undefined') {
+        window.getSelection()?.removeAllRanges();
+      }
+      setTimeEditTarget(item);
+      setEditTimeValue(extractTimeInputValue(item));
+    }
+  };
+
+  const editedTimePreview = useMemo(() => {
+    if (!timeEditTarget || !editTimeValue) return null;
+    const updated = buildUpdatedArrivalTimestamp(timeEditTarget, editTimeValue);
+    if (!updated) return null;
+    const simulatedQueue = sortActiveQueueItems(
+      activeQueue.map((b) =>
+        b.id === timeEditTarget.id
+          ? {
+              ...b,
+              arrivedTime: updated.arrivalTime,
+              arrivedTimestamp: updated.entryTimeMillis,
+              date: updated.date,
+              queueOrder: undefined,
+            }
+          : b
+      )
+    );
+    const newPosition = simulatedQueue.findIndex((b) => b.id === timeEditTarget.id) + 1;
+    return {
+      ...updated,
+      newPosition: newPosition > 0 ? newPosition : 1,
+    };
+  }, [timeEditTarget, editTimeValue, activeQueue]);
+
+  const handleSaveEditedTime = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!timeEditTarget || isSavingEditedTime) return;
+    const updated = buildUpdatedArrivalTimestamp(timeEditTarget, editTimeValue);
+    if (!updated) {
+      showToast('Please enter a valid time');
+      return;
+    }
+
+    const target = timeEditTarget;
+    const previousSnapshot = activeQueue;
+    setIsSavingEditedTime(true);
+
+    // Optimistic update: clear queueOrder so it immediately lands in its chronological slot
+    setActiveQueue((prev) =>
+      sortActiveQueueItems(
+        prev.map((b) =>
+          b.id === target.id
+            ? {
+                ...b,
+                arrivedTime: updated.arrivalTime,
+                arrivedTimestamp: updated.entryTimeMillis,
+                date: updated.date,
+                queueOrder: undefined,
+              }
+            : b
+        )
+      )
+    );
+
+    try {
+      const res = await updateBikeArrivalTimeInActiveQueue(
+        target.id,
+        updated.entryTimeMillis,
+        updated.arrivalTime,
+        updated.date
+      );
+      if (!res.success) {
+        setActiveQueue(previousSnapshot);
+        showToast(res.error || 'Failed to update queue time');
+      } else {
+        setTimeEditTarget(null);
+        showToast(`Bike #${target.bikeNumber} time updated to ${updated.arrivalTime}`);
+      }
+    } catch (err) {
+      setActiveQueue(previousSnapshot);
+      showToast('Failed to update queue time in Cloud Firestore');
+    } finally {
+      setIsSavingEditedTime(false);
     }
   };
 
@@ -1511,10 +1660,31 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
                         #{item.bikeNumber}
                       </div>
 
-                      {/* Arrival Date & Time */}
+                      {/* Arrival Date & Time (invisible triple-click on time opens editor) */}
                       <div className="text-xs text-neutral-500 font-mono flex items-center gap-1.5 mt-1">
                         <Calendar className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                        <span>{item.date ? `${item.date} • ${item.arrivedTime}` : item.arrivedTime}</span>
+                        {item.date ? (
+                          <span>
+                            {item.date} &bull;{' '}
+                            <span
+                              onMouseDown={(e) => {
+                                if (e.detail >= 2) e.preventDefault();
+                              }}
+                              onClick={(e) => handleTimeSpanClick(e, item)}
+                            >
+                              {item.arrivedTime}
+                            </span>
+                          </span>
+                        ) : (
+                          <span
+                            onMouseDown={(e) => {
+                              if (e.detail >= 2) e.preventDefault();
+                            }}
+                            onClick={(e) => handleTimeSpanClick(e, item)}
+                          >
+                            {item.arrivedTime}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -1844,6 +2014,99 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 12. HIDDEN TRIPLE-CLICK ARRIVAL TIME EDITOR POPUP */}
+      {timeEditTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => {
+            if (!isSavingEditedTime) setTimeEditTarget(null);
+          }}
+        >
+          <form
+            onSubmit={handleSaveEditedTime}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl p-4 shadow-2xl border border-neutral-200 w-full max-w-[300px] space-y-3.5 animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#1ea74d] flex items-center justify-center border border-emerald-200 shrink-0">
+                  <Clock className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-neutral-900 leading-tight">
+                    #{timeEditTarget.bikeNumber}
+                  </h3>
+                  <p className="text-[11px] font-mono text-neutral-500">
+                    {timeEditTarget.date || 'Edit Queue Time'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingEditedTime}
+                onClick={() => setTimeEditTarget(null)}
+                className="p-1 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 cursor-pointer transition-colors disabled:opacity-50"
+                aria-label="Close time editor"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="queue-card-time-input"
+                className="block text-[11px] font-bold uppercase tracking-wider text-neutral-600"
+              >
+                Arrival Time
+              </label>
+              <input
+                id="queue-card-time-input"
+                type="time"
+                required
+                autoFocus
+                value={editTimeValue}
+                onChange={(e) => setEditTimeValue(e.target.value)}
+                className="w-full px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono font-bold text-neutral-900 focus:outline-none focus:border-[#1ea74d]"
+              />
+              {editedTimePreview && (
+                <div className="flex items-center justify-between text-[11px] font-mono px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-200/70 text-emerald-900">
+                  <span>{editedTimePreview.arrivalTime}</span>
+                  <span className="font-bold">Queue #{editedTimePreview.newPosition}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setTimeEditTarget(null)}
+                disabled={isSavingEditedTime}
+                className="px-3.5 py-2 rounded-xl border border-neutral-200 text-neutral-700 text-xs font-bold hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingEditedTime || !editTimeValue}
+                className="px-4 py-2 rounded-xl bg-[#1ea74d] hover:bg-[#188a3f] active:scale-[0.98] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {isSavingEditedTime ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Update</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
         </div>
       )}
           </div>

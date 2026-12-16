@@ -135,6 +135,16 @@ export async function updateFirebaseStaffShift(key: string, newShift: 'Shift A' 
 }
 
 /**
+ * Update staff member weekly day off in Realtime Database node "staff"
+ */
+export async function updateFirebaseStaffWeeklyOff(key: string, weeklyOff: string): Promise<void> {
+  const staffMemberRef = ref(database, `staff/${key}`);
+  await update(staffMemberRef, {
+    weeklyOff: weeklyOff || 'None',
+  });
+}
+
+/**
  * Add or update staff member in Realtime Database node "staff"
  */
 export async function saveFirebaseStaffMember(data: {

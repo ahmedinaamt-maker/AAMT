@@ -12,7 +12,8 @@ import {
   Check, 
   AlertCircle,
   Sliders,
-  Wrench
+  Wrench,
+  ChevronDown
 } from 'lucide-react';
 import { StaffMember } from '../../types';
 import { 
@@ -21,11 +22,23 @@ import {
   subscribeToFirebaseStaff, 
   fetchFirebaseStaff, 
   updateFirebaseStaffShift, 
+  updateFirebaseStaffWeeklyOff,
   saveFirebaseStaffMember,
   subscribeToFirebaseShiftTimings,
   fetchFirebaseShiftTimings,
   saveFirebaseShiftTimings
 } from '../../services/firebaseStaffService';
+
+const WEEKLY_OFF_OPTIONS = [
+  'None',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
 
 interface StaffManagementProps {
   staffList?: StaffMember[];
@@ -46,6 +59,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
   const [filterDesignation, setFilterDesignation] = useState('All');
   const [showAddModal, setShowAddModal] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [savingWeeklyOffKey, setSavingWeeklyOffKey] = useState<string | null>(null);
 
   // Shift Timings & Rider Notes state (linked to RTDB node: shift_timings)
   const [shiftTimings, setShiftTimings] = useState<FirebaseShiftTimings>({
@@ -148,6 +162,52 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
     } catch (err) {
       console.error('Failed to update team shift in RTDB:', err);
       loadStaffManual();
+    }
+  };
+
+  // Update staff member weekly day off in RTDB
+  const handleUpdateWeeklyOff = async (member: FirebaseStaffItem, newWeeklyOff: string) => {
+    const normalized = newWeeklyOff || 'None';
+    if (normalized === member.weeklyOff) return;
+
+    const previousWeeklyOff = member.weeklyOff;
+    setSavingWeeklyOffKey(member.key);
+
+    // Optimistic UI update
+    setStaffData((prev) =>
+      prev.map((item) =>
+        item.key === member.key
+          ? {
+              ...item,
+              weeklyOff: normalized,
+            }
+          : item
+      )
+    );
+
+    try {
+      await updateFirebaseStaffWeeklyOff(member.key, normalized);
+      setActionNotice(
+        normalized === 'None'
+          ? `Cleared weekly day off for ${member.cleanName}`
+          : `Weekly day off for ${member.cleanName} set to ${normalized}`
+      );
+      setTimeout(() => setActionNotice(null), 3000);
+    } catch (err) {
+      console.error('Failed to update weekly day off in RTDB:', err);
+      setStaffData((prev) =>
+        prev.map((item) =>
+          item.key === member.key
+            ? {
+                ...item,
+                weeklyOff: previousWeeklyOff,
+              }
+            : item
+        )
+      );
+      setError('Failed to save weekly day off. Please try again.');
+    } finally {
+      setSavingWeeklyOffKey((prev) => (prev === member.key ? null : prev));
     }
   };
 
@@ -281,9 +341,34 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
               {member.team === 'Team A' ? shiftTimings.shift_a_timing : shiftTimings.shift_b_timing}
             </strong>
           </div>
-          <div className="flex items-center justify-between text-neutral-600">
+          <div className="flex items-center justify-between gap-2 text-neutral-600 pt-0.5">
             <span>Weekly Day Off:</span>
-            <strong className="font-semibold text-neutral-900">{member.weeklyOff}</strong>
+            <div className="relative inline-flex items-center">
+              <select
+                aria-label={`Weekly day off for ${member.cleanName}`}
+                value={WEEKLY_OFF_OPTIONS.includes(member.weeklyOff) ? member.weeklyOff : 'None'}
+                disabled={savingWeeklyOffKey === member.key}
+                onChange={(e) => handleUpdateWeeklyOff(member, e.target.value)}
+                className={`appearance-none pr-6 pl-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus:outline-none ${
+                  member.weeklyOff && member.weeklyOff !== 'None'
+                    ? member.team === 'Team A'
+                      ? 'bg-emerald-50 border-emerald-200 text-[#147a37] hover:border-emerald-300 focus:border-[#1ea74d]'
+                      : 'bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-300 focus:border-blue-600'
+                    : 'bg-white border-neutral-200 text-neutral-800 hover:border-neutral-300 focus:border-[#1ea74d]'
+                } ${savingWeeklyOffKey === member.key ? 'opacity-60 cursor-wait' : ''}`}
+              >
+                {WEEKLY_OFF_OPTIONS.map((day) => (
+                  <option key={day} value={day}>
+                    {day === 'None' ? 'None (Add Day Off)' : day}
+                  </option>
+                ))}
+              </select>
+              {savingWeeklyOffKey === member.key ? (
+                <RefreshCw className="w-3 h-3 text-[#1ea74d] animate-spin absolute right-1.5 pointer-events-none" />
+              ) : (
+                <ChevronDown className="w-3 h-3 text-neutral-400 absolute right-1.5 pointer-events-none" />
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -635,11 +720,11 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                     onChange={(e) => setFormWeeklyOff(e.target.value)}
                     className="w-full px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-900 focus:outline-none focus:border-[#1ea74d]"
                   >
-                    <option value="None">None</option>
-                    <option value="Friday">Friday</option>
-                    <option value="Saturday">Saturday</option>
-                    <option value="Thursday">Thursday</option>
-                    <option value="Sunday">Sunday</option>
+                    {WEEKLY_OFF_OPTIONS.map((day) => (
+                      <option key={day} value={day}>
+                        {day}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

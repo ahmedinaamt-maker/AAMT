@@ -11,6 +11,7 @@ import {
   query,
   where,
   writeBatch,
+  deleteField,
 } from 'firebase/firestore';
 
 export const FIRESTORE_ACTIVE_QUEUE_COLLECTION = 'active_queue';
@@ -781,6 +782,34 @@ export async function updateBikeStatusInActiveQueue(
   } catch (err: any) {
     console.warn('Firestore updateDoc for active_queue failed:', err);
     return { success: false, error: err?.message || 'Failed to update bike status in Firestore' };
+  }
+}
+
+/**
+ * Update bike arrival time & entry timestamp in Firestore collection "active_queue"
+ * Clears any manual queueOrder override so the card sorts strictly by arrival time.
+ */
+export async function updateBikeArrivalTimeInActiveQueue(
+  bikeId: string,
+  newEntryTimeMillis: number,
+  newArrivalTime: string,
+  newDate?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const payload: Record<string, any> = {
+      entryTimeMillis: newEntryTimeMillis,
+      arrivalTime: newArrivalTime,
+      queueOrder: deleteField(),
+      originalArrivalTimestamp: deleteField(),
+    };
+    if (newDate) {
+      payload.date = newDate;
+    }
+    await updateDoc(doc(firestore, FIRESTORE_ACTIVE_QUEUE_COLLECTION, bikeId), payload);
+    return { success: true };
+  } catch (err: any) {
+    console.warn('Firestore updateDoc (time) for active_queue failed:', err);
+    return { success: false, error: err?.message || 'Failed to update bike arrival time in Firestore' };
   }
 }
 
