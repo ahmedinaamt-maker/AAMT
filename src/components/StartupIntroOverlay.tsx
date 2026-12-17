@@ -369,21 +369,6 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
           }}
         />
       )}
-
-      {/* Subtle Skip Control while animation plays */}
-      {phase === 'playing' && (
-        <button
-          type="button"
-          onClick={startDocking}
-          className={`fixed bottom-6 right-6 z-10 px-3.5 py-1.5 rounded-full text-[11px] font-semibold tracking-wide transition-all cursor-pointer ${
-            isDarkTheme
-              ? 'bg-white/10 hover:bg-white/20 text-neutral-300 border border-white/15'
-              : 'bg-neutral-900/5 hover:bg-neutral-900/10 text-neutral-500 border border-neutral-200/80'
-          }`}
-        >
-          Skip
-        </button>
-      )}
     </div>
   );
 };
