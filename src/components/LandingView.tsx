@@ -56,7 +56,7 @@ export const LandingView: React.FC<LandingViewProps> = ({
               data-brand-logo-target="true"
               src={BRAND_LOGO_URL}
               alt="Advance Auto Motor Trading Logo"
-              className={`w-32 h-32 sm:w-40 sm:h-40 object-contain select-none transition-opacity duration-200 ${
+              className={`w-32 h-32 sm:w-40 sm:h-40 object-contain select-none ${
                 hideBrandLogo ? 'opacity-0' : 'opacity-100'
               }`}
             />

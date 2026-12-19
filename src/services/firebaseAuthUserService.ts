@@ -22,6 +22,9 @@ import {
   onAuthStateChanged, 
   sendPasswordResetEmail, 
   createUserWithEmailAndPassword,
+  updatePassword,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
   getAuth,
   User 
 } from 'firebase/auth';
@@ -1288,7 +1291,11 @@ export async function checkFirestoreUserAuthorization(
 
     return { authorized: true, user: matchedUser };
   } catch (err: any) {
-    console.error('Error verifying user authorization in Firestore:', err);
+    if (err?.code === 'permission-denied' || !auth.currentUser) {
+      console.warn('Firestore "users" verification skipped until authenticated:', err?.message || err);
+    } else {
+      console.error('Error verifying user authorization in Firestore:', err);
+    }
     const matchDefault = DEFAULT_INITIAL_TEAM_MEMBERS.find(
       u => u.email.toLowerCase() === clean || u.username.toLowerCase() === clean || clean === 'admin'
     );
@@ -2390,3 +2397,256 @@ export async function triggerFirebaseAuthUserSetupEmail(email: string): Promise<
     };
   }
 }
+
+export interface UpdateActiveAccountInput {
+  docId?: string;
+  currentUsername: string;
+  currentFullName?: string;
+  email?: string;
+  role?: string;
+  badge?: string;
+  newUsername: string;
+  newPassword?: string;
+  currentPassword?: string;
+}
+
+export interface UpdateActiveAccountResult {
+  success: boolean;
+  message: string;
+  requiresReauth?: boolean;
+  updatedUsername: string;
+  updatedFullName?: string;
+  resolvedEmail: string;
+  resolvedDocId: string;
+}
+
+/**
+ * Updates the active logged-in user's username (Firestore "users" + RTDB "users" + login_directory)
+ * and, when a new password is entered, updates Firebase Authentication + timestamps on user nodes
+ * so both Web and Android stay synchronized.
+ */
+export async function updateActiveAccountProfileAndPassword(
+  input: UpdateActiveAccountInput
+): Promise<UpdateActiveAccountResult> {
+  const trimmedUsername = (input.newUsername || '').trim();
+  const trimmedNewPassword = (input.newPassword || '').trim();
+  const trimmedCurrentPassword = (input.currentPassword || '').trim();
+
+  const fallbackDocId =
+    (input.docId || '').trim() ||
+    buildUserDocId(input.currentUsername || trimmedUsername, input.email || '');
+
+  // Resolve exact email from Firebase Auth, authUser state, or directory
+  let resolvedEmail = (auth.currentUser?.email || input.email || '').trim().toLowerCase();
+  if (!isValidEmailFormat(resolvedEmail)) {
+    try {
+      const ctx = await resolveLoginContext(input.docId || input.currentUsername);
+      resolvedEmail =
+        (ctx.matchedUser?.email && isValidEmailFormat(ctx.matchedUser.email) ? ctx.matchedUser.email : '') ||
+        ctx.candidateEmails[0] ||
+        '';
+    } catch {
+      // ignore lookup fallback failure
+    }
+  }
+
+  if (!trimmedUsername) {
+    return {
+      success: false,
+      message: 'Username cannot be empty.',
+      updatedUsername: input.currentUsername,
+      updatedFullName: input.currentFullName,
+      resolvedEmail,
+      resolvedDocId: fallbackDocId,
+    };
+  }
+
+  // 1. If password change is requested, validate & update Firebase Auth first
+  if (trimmedNewPassword) {
+    if (trimmedNewPassword.length < 6) {
+      return {
+        success: false,
+        message: 'New password must be at least 6 characters long.',
+        updatedUsername: input.currentUsername,
+        updatedFullName: input.currentFullName,
+        resolvedEmail,
+        resolvedDocId: fallbackDocId,
+      };
+    }
+
+    try {
+      let fbUser = auth.currentUser;
+
+      if (!fbUser || fbUser.isAnonymous) {
+        if (!trimmedCurrentPassword || !isValidEmailFormat(resolvedEmail)) {
+          return {
+            success: false,
+            requiresReauth: true,
+            message: 'Please enter your current password to verify your account before updating the password.',
+            updatedUsername: input.currentUsername,
+            updatedFullName: input.currentFullName,
+            resolvedEmail,
+            resolvedDocId: fallbackDocId,
+          };
+        }
+        const signInCred = await signInWithEmailAndPassword(auth, resolvedEmail, trimmedCurrentPassword);
+        fbUser = signInCred.user;
+      } else if (trimmedCurrentPassword && (fbUser.email || isValidEmailFormat(resolvedEmail))) {
+        const authEmail = fbUser.email || resolvedEmail;
+        const cred = EmailAuthProvider.credential(authEmail, trimmedCurrentPassword);
+        await reauthenticateWithCredential(fbUser, cred);
+      }
+
+      await updatePassword(fbUser, trimmedNewPassword);
+    } catch (authErr: any) {
+      const code = authErr?.code || '';
+      if (code === 'auth/requires-recent-login') {
+        return {
+          success: false,
+          requiresReauth: true,
+          message: 'For security, please enter your current password to confirm this password change.',
+          updatedUsername: input.currentUsername,
+          updatedFullName: input.currentFullName,
+          resolvedEmail,
+          resolvedDocId: fallbackDocId,
+        };
+      }
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        return {
+          success: false,
+          requiresReauth: true,
+          message: 'Current password is incorrect. Please check and try again.',
+          updatedUsername: input.currentUsername,
+          updatedFullName: input.currentFullName,
+          resolvedEmail,
+          resolvedDocId: fallbackDocId,
+        };
+      }
+      if (code === 'auth/weak-password') {
+        return {
+          success: false,
+          message: 'Password is too weak. Please choose at least 6 characters.',
+          updatedUsername: input.currentUsername,
+          updatedFullName: input.currentFullName,
+          resolvedEmail,
+          resolvedDocId: fallbackDocId,
+        };
+      }
+      return {
+        success: false,
+        message: authErr?.message || 'Unable to update password in Firebase Authentication.',
+        updatedUsername: input.currentUsername,
+        updatedFullName: input.currentFullName,
+        resolvedEmail,
+        resolvedDocId: fallbackDocId,
+      };
+    }
+  }
+
+  // 2. Sync username & update timestamps to Firestore "users", sibling docs, RTDB "users" (if present), and login_directory
+  const usernameChanged = trimmedUsername !== (input.currentUsername || '').trim();
+  const passwordChanged = Boolean(trimmedNewPassword);
+
+  const { primaryRef, primaryExists, primaryData, siblingDocs } = await resolveUserDocTargets(
+    fallbackDocId,
+    resolvedEmail || undefined,
+    input.currentUsername
+  );
+
+  const nowIso = new Date().toISOString();
+  const resolvedDocId = primaryRef.id || fallbackDocId;
+  const effectiveEmail = resolvedEmail || extractDocEmail(primaryData) || synthesizeDocEmail(resolvedDocId, trimmedUsername, '');
+
+  const buildNodePayload = (existingData?: Record<string, any>) => {
+    const payload: Record<string, any> = {
+      username: trimmedUsername,
+      updatedAt: nowIso,
+      updatedAtTimestamp: serverTimestamp(),
+    };
+
+    if (effectiveEmail && !existingData?.email) {
+      payload.email = effectiveEmail;
+    }
+
+    // Preserve distinct displayName like "Administrator" unless username changed on a profile where displayName == username
+    const existingDisplayName = String(existingData?.displayName || '').trim();
+    const existingName = String(existingData?.name || '').trim();
+    const prevUsername = String(existingData?.username || input.currentUsername || '').trim();
+
+    if (usernameChanged) {
+      if (!existingDisplayName || existingDisplayName.toLowerCase() === prevUsername.toLowerCase()) {
+        payload.displayName = trimmedUsername;
+      }
+      if (!existingName || existingName.toLowerCase() === prevUsername.toLowerCase()) {
+        payload.name = trimmedUsername;
+      }
+    }
+
+    if (!primaryExists && !existingData) {
+      payload.displayName = input.currentFullName || trimmedUsername;
+      payload.name = input.currentFullName || trimmedUsername;
+      payload.role = input.role || 'Administrator';
+      payload.badge = input.badge || 'MANAGER';
+      payload.status = 'Active';
+    }
+
+    if (passwordChanged) {
+      payload.passwordUpdatedAt = nowIso;
+    }
+
+    return payload;
+  };
+
+  const primaryPayload = buildNodePayload(primaryData);
+  if (primaryExists) {
+    await updateDoc(primaryRef, primaryPayload);
+  } else {
+    await setDoc(primaryRef, primaryPayload, { merge: true });
+  }
+
+  if (siblingDocs.length > 0) {
+    await Promise.allSettled(
+      siblingDocs.map((s) => updateDoc(s.ref, buildNodePayload(s.data)))
+    );
+  }
+
+  await syncExistingRtdbUserIfPresent(resolvedDocId, primaryPayload);
+
+  if (effectiveEmail && isValidEmailFormat(effectiveEmail)) {
+    recordUserDirectoryMapping({
+      id: resolvedDocId,
+      username: trimmedUsername,
+      name: primaryPayload.name || primaryData?.name || input.currentFullName,
+      displayName: primaryPayload.displayName || primaryData?.displayName || input.currentFullName,
+      emailPrefix: getEmailPrefix(effectiveEmail),
+      email: effectiveEmail,
+      status: primaryData?.status || 'Active',
+    });
+  }
+
+  const nextFullName =
+    primaryPayload.displayName ||
+    primaryData?.displayName ||
+    primaryData?.name ||
+    input.currentFullName ||
+    trimmedUsername;
+
+  const successMessage =
+    passwordChanged && usernameChanged
+      ? 'Username and password updated successfully.'
+      : passwordChanged
+      ? 'Password updated and synced to Firebase Auth.'
+      : usernameChanged
+      ? 'Username updated successfully.'
+      : 'Account profile verified and saved.';
+
+  return {
+    success: true,
+    message: successMessage,
+    updatedUsername: trimmedUsername,
+    updatedFullName: nextFullName,
+    resolvedEmail: effectiveEmail,
+    resolvedDocId,
+  };
+}
+

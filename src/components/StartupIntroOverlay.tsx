@@ -18,7 +18,6 @@ const DEFAULT_FALLBACK_DURATION_MS = 4600;
 const HARD_SAFETY_TIMEOUT_MS = 12000;
 const DOCK_TRANSITION_MS = 720;
 const FADE_CENTER_SKIP_MS = 420;
-const SELF_DOCK_CROSSFADE_MS = 120;
 
 export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
   isDarkTheme = false,
@@ -36,7 +35,6 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
   const [dockActive, setDockActive] = useState(false);
   const [iframeOwnsBackdrop, setIframeOwnsBackdrop] = useState(false);
   const [selfDocked, setSelfDocked] = useState(false);
-  const [selfDockFadeOut, setSelfDockFadeOut] = useState(false);
   const [centerSkipFade, setCenterSkipFade] = useState(false);
   const [dockMetrics, setDockMetrics] = useState<DockMetrics>({
     dx: 0,
@@ -60,10 +58,10 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
     }
   };
 
-  const revealTargetLogoSmoothly = () => {
+  const revealTargetLogoInstant = () => {
     const targetEl = document.querySelector<HTMLElement>('[data-brand-logo-target="true"]');
     if (targetEl) {
-      targetEl.style.transition = 'opacity 180ms ease-out';
+      targetEl.style.transition = 'none';
       targetEl.style.opacity = '1';
     }
   };
@@ -83,8 +81,11 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
       return;
     }
 
+    // Reveal the portal selection logo instantaneously beneath the 1:1 landed animation logo,
+    // wait one animation frame so it is painted, then unmount the overlay with zero crossfade merge.
     const targetEl = document.querySelector<HTMLElement>('[data-brand-logo-target="true"]');
     if (targetEl) {
+      targetEl.style.transition = 'none';
       targetEl.style.opacity = '1';
     }
 
@@ -92,16 +93,14 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
     setPhase('docking');
 
     window.requestAnimationFrame(() => {
-      setSelfDockFadeOut(true);
-    });
-
-    dockFinishTimerRef.current = window.setTimeout(() => {
-      if (targetEl) {
-        targetEl.style.opacity = '';
-        targetEl.style.transition = '';
-      }
       onComplete();
-    }, SELF_DOCK_CROSSFADE_MS);
+      window.requestAnimationFrame(() => {
+        if (targetEl) {
+          targetEl.style.opacity = '';
+          targetEl.style.transition = '';
+        }
+      });
+    });
   };
 
   const startDocking = () => {
@@ -197,7 +196,7 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
 
     const handleMessage = (event: MessageEvent) => {
       if (event.data?.type === 'intro-reveal-target') {
-        revealTargetLogoSmoothly();
+        revealTargetLogoInstant();
         return;
       }
       if (event.data?.type === 'intro-fade-progress' && typeof event.data.progress === 'number') {
@@ -319,8 +318,8 @@ export const StartupIntroOverlay: React.FC<StartupIntroOverlayProps> = ({
         style={
           selfDocked
             ? {
-                opacity: selfDockFadeOut ? 0 : 1,
-                transition: `opacity ${SELF_DOCK_CROSSFADE_MS}ms ease-out`,
+                opacity: 1,
+                transition: 'none',
               }
             : centerSkipFade
             ? {

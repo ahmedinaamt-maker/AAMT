@@ -18,12 +18,19 @@ import {
   CheckCheck,
   Loader2,
   Wrench,
-  RotateCcw
+  RotateCcw,
+  AlertCircle
 } from 'lucide-react';
+import { signInAnonymously } from 'firebase/auth';
+import { auth } from '../../lib/firebase';
 import { ServiceQueueItem } from '../../types';
 import { YouTubeTVPlaylist } from './YouTubeTVPlaylist';
 import { WorkshopTvDisplay } from './WorkshopTvDisplay';
 import { ServicedTodayDialog } from './ServicedTodayDialog';
+import {
+  subscribeToFirebaseAuth,
+  getCurrentFirebaseAuthUser,
+} from '../../services/firebaseAuthUserService';
 import {
   DashboardStatsManager,
   TodayServicedStats,
@@ -57,6 +64,7 @@ interface ServiceQueueManagerProps {
   queueItems?: ServiceQueueItem[];
   onAdvanceStage?: (itemId: string) => void;
   onAddJobCard?: (item: ServiceQueueItem) => void;
+  onRequireLogin?: () => void;
 }
 
 export interface ReadyBikeItem {
@@ -167,6 +175,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   queueItems = [],
   onAdvanceStage,
   onAddJobCard,
+  onRequireLogin,
 }) => {
   // 1. Bike Number Input
   const [bikeNoInput, setBikeNoInput] = useState('');
@@ -312,10 +321,63 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   // 10. Toast Feedback & Notification
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // 11. Cloud Firestore active_queue live sync state
+  // 11. Cloud Firestore active_queue live sync state & Firebase Auth lifecycle
   const [firestoreConnected, setFirestoreConnected] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isAddingBike, setIsAddingBike] = useState(false);
+  const [authStatus, setAuthStatus] = useState<{ ready: boolean; uid: string | null }>(() => {
+    const existing = getCurrentFirebaseAuthUser();
+    return { ready: Boolean(existing), uid: existing?.uid || null };
+  });
+  const [firestoreSyncError, setFirestoreSyncError] = useState<string | null>(null);
+  const [syncNonce, setSyncNonce] = useState(0);
+  const attemptedAnonAuthRef = React.useRef(false);
+
+  // Track Firebase Authentication hydration so Firestore listeners attach/re-attach with active auth
+  useEffect(() => {
+    const unsubAuth = subscribeToFirebaseAuth((fbUser) => {
+      setAuthStatus({ ready: true, uid: fbUser?.uid || null });
+      if (fbUser) {
+        setFirestoreSyncError(null);
+      }
+    });
+    return () => {
+      unsubAuth();
+    };
+  }, []);
+
+  const handleFirestoreSubscriptionError = React.useCallback((colName: string, err: any) => {
+    console.warn(`Firestore subscription error on ${colName}:`, err);
+    const code = String(err?.code || '');
+    const msg = String(err?.message || '');
+    const isPermissionError =
+      code === 'permission-denied' || msg.toLowerCase().includes('permission');
+
+    if (isPermissionError && !getCurrentFirebaseAuthUser() && !attemptedAnonAuthRef.current) {
+      attemptedAnonAuthRef.current = true;
+      signInAnonymously(auth)
+        .then(() => {
+          setFirestoreSyncError(null);
+          setSyncNonce((n) => n + 1);
+        })
+        .catch(() => {
+          setFirestoreSyncError(
+            'Cloud Firestore requires an active login session in this preview window. Please sign in again to load the live queue.'
+          );
+        });
+      return;
+    }
+
+    if (isPermissionError) {
+      setFirestoreSyncError(
+        'Cloud Firestore permission denied for this session. Click "Sign In Again" or "Retry Sync".'
+      );
+    } else {
+      setFirestoreSyncError(
+        `Unable to sync live queue (${err?.message || 'connection interrupted'}).`
+      );
+    }
+  }, []);
 
   // 12. Invisible triple-click time editor state (Active Queue cards)
   const timeClickTrackerRef = React.useRef<{ itemId: string; count: number; lastTs: number }>({
@@ -329,6 +391,8 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
 
   // Live Granular Subscription to Cloud Firestore collection "active_queue"
   useEffect(() => {
+    if (!authStatus.ready) return;
+
     const mapActive = (r: FirebaseActiveQueueRecord): ActiveBikeItem => {
       const clean = r.bikeNumber.replace(/^#/, '').trim();
       return {
@@ -344,49 +408,32 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
       };
     };
 
-    const sortActive = (list: ActiveBikeItem[]) => sortActiveQueueItems(list);
-
     const unsubscribe = subscribeToActiveQueue(
       {
-        onChildAdded: (record) => {
-          const item = mapActive(record);
-          if (!item.bikeNumber) return;
-          setActiveQueue((prev) => {
-            const filtered = prev.filter((b) => b.id !== item.id && b.bikeNumber !== item.bikeNumber);
-            return sortActive([...filtered, item]);
-          });
+        onConnected: () => {
           setFirestoreConnected(true);
+          setFirestoreSyncError(null);
         },
-        onChildChanged: (record) => {
-          const item = mapActive(record);
-          if (!item.bikeNumber) return;
-          setActiveQueue((prev) => {
-            const exists = prev.some((b) => b.id === item.id || b.bikeNumber === item.bikeNumber);
-            if (!exists) {
-              return sortActive([...prev, item]);
-            }
-            return sortActive(prev.map((b) => (b.id === item.id || b.bikeNumber === item.bikeNumber ? item : b)));
-          });
+        onListChange: (records) => {
+          setActiveQueue(sortActiveQueueItems(records.map(mapActive).filter((b) => Boolean(b.bikeNumber))));
           setFirestoreConnected(true);
-        },
-        onChildRemoved: (id, bikeNumber) => {
-          const clean = bikeNumber ? bikeNumber.replace(/^#/, '').trim() : '';
-          setActiveQueue((prev) => prev.filter((b) => b.id !== id && (!clean || b.bikeNumber !== clean)));
-          setFirestoreConnected(true);
+          setFirestoreSyncError(null);
         },
       },
       (err) => {
-        console.warn('Firestore subscription error on active_queue:', err);
+        handleFirestoreSubscriptionError('active_queue', err);
       }
     );
 
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [authStatus.ready, authStatus.uid, syncNonce, handleFirestoreSubscriptionError]);
 
   // Live Granular Subscription to Cloud Firestore collection "in_progress"
   useEffect(() => {
+    if (!authStatus.ready) return;
+
     const mapProgress = (r: FirebaseInProgressBikeRecord): InServicingBikeItem => {
       const clean = r.bikeNumber.replace(/^#/, '').trim();
       return {
@@ -421,45 +468,30 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
 
     const unsubscribe = subscribeToInProgress(
       {
-        onChildAdded: (record) => {
-          const item = mapProgress(record);
-          if (!item.bikeNumber) return;
-          setInServicingBikes((prev) => {
-            const filtered = prev.filter((b) => b.id !== item.id && b.bikeNumber !== item.bikeNumber);
-            return sortProgress([...filtered, item]);
-          });
+        onConnected: () => {
           setFirestoreConnected(true);
+          setFirestoreSyncError(null);
         },
-        onChildChanged: (record) => {
-          const item = mapProgress(record);
-          if (!item.bikeNumber) return;
-          setInServicingBikes((prev) => {
-            const exists = prev.some((b) => b.id === item.id || b.bikeNumber === item.bikeNumber);
-            if (!exists) {
-              return sortProgress([...prev, item]);
-            }
-            return sortProgress(prev.map((b) => (b.id === item.id || b.bikeNumber === item.bikeNumber ? item : b)));
-          });
+        onListChange: (records) => {
+          setInServicingBikes(sortProgress(records.map(mapProgress).filter((b) => Boolean(b.bikeNumber))));
           setFirestoreConnected(true);
-        },
-        onChildRemoved: (id, bikeNumber) => {
-          const clean = bikeNumber ? bikeNumber.replace(/^#/, '').trim() : '';
-          setInServicingBikes((prev) => prev.filter((b) => b.id !== id && (!clean || b.bikeNumber !== clean)));
-          setFirestoreConnected(true);
+          setFirestoreSyncError(null);
         },
       },
       (err) => {
-        console.warn('Firestore subscription error on in_progress:', err);
+        handleFirestoreSubscriptionError('in_progress', err);
       }
     );
 
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [authStatus.ready, authStatus.uid, syncNonce, handleFirestoreSubscriptionError]);
 
   // Live Granular Subscription to Cloud Firestore collection "ready_for_pickup"
   useEffect(() => {
+    if (!authStatus.ready) return;
+
     const mapReady = (r: FirebaseReadyBikeRecord): ReadyBikeItem => {
       const clean = r.bikeNumber.replace(/^#/, '').trim();
       return {
@@ -493,46 +525,30 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
 
     const unsubscribe = subscribeToReadyForPickup(
       {
-        onChildAdded: (record) => {
-          const item = mapReady(record);
-          if (!item.bikeNumber) return;
-          setReadyBikes((prev) => {
-            const filtered = prev.filter((b) => b.id !== item.id && b.bikeNumber !== item.bikeNumber);
-            return sortReady([...filtered, item]);
-          });
+        onConnected: () => {
           setFirestoreConnected(true);
+          setFirestoreSyncError(null);
         },
-        onChildChanged: (record) => {
-          const item = mapReady(record);
-          if (!item.bikeNumber) return;
-          setReadyBikes((prev) => {
-            const exists = prev.some((b) => b.id === item.id || b.bikeNumber === item.bikeNumber);
-            if (!exists) {
-              return sortReady([...prev, item]);
-            }
-            return sortReady(prev.map((b) => (b.id === item.id || b.bikeNumber === item.bikeNumber ? item : b)));
-          });
+        onListChange: (records) => {
+          setReadyBikes(sortReady(records.map(mapReady).filter((b) => Boolean(b.bikeNumber))));
           setFirestoreConnected(true);
-        },
-        onChildRemoved: (id, bikeNumber) => {
-          const clean = bikeNumber ? bikeNumber.replace(/^#/, '').trim() : '';
-          setReadyBikes((prev) => prev.filter((b) => b.id !== id && (!clean || b.bikeNumber !== clean)));
-          setFirestoreConnected(true);
+          setFirestoreSyncError(null);
         },
       },
       (err) => {
-        console.warn('Firestore subscription error on ready_for_pickup:', err);
+        handleFirestoreSubscriptionError('ready_for_pickup', err);
       }
     );
 
     return () => {
       unsubscribe();
     };
-  }, []);
+  }, [authStatus.ready, authStatus.uid, syncNonce, handleFirestoreSubscriptionError]);
 
   // Load 30-day rolling average turnaround using daily local cache & Qatar UTC+3 midnight rollover
   // Zero real-time listeners; performs 0 Firestore reads if today's date is already cached locally.
   useEffect(() => {
+    if (!authStatus.ready) return;
     let active = true;
     DashboardStatsManager.loadManagementRolling30DayAvgIfNeeded()
       .then((res) => {
@@ -547,7 +563,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [authStatus.ready, authStatus.uid, syncNonce]);
 
   // On-demand SERVICED TODAY dialog opener (1 single .get() read when tapped)
   const handleOpenServicedTodayDialog = async () => {
@@ -1397,8 +1413,21 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
                   </div>
                 </div>
 
-                {/* Right Header Action: YouTube Button matching screenshot */}
+                {/* Right Header Action: Refresh Sync & YouTube Button */}
                 <div className="flex items-center gap-2.5 self-start sm:self-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSyncNonce((n) => n + 1);
+                      handleManualSync();
+                    }}
+                    disabled={isSyncing}
+                    className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-all cursor-pointer disabled:opacity-60"
+                    title="Sync Live Queue from Cloud Firestore"
+                    aria-label="Sync Live Queue"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
+                  </button>
                   <button
                     type="button"
                     onClick={handleFlipToYoutube}
@@ -1418,6 +1447,38 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
                 </div>
               </div>
             </div>
+
+      {/* Firestore Auth / Sync Error Alert */}
+      {firestoreSyncError && (
+        <div className="p-3.5 bg-amber-50 border border-amber-300 text-amber-900 text-xs rounded-xl font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start sm:items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+            <span>{firestoreSyncError}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setFirestoreSyncError(null);
+                setSyncNonce((n) => n + 1);
+                handleManualSync();
+              }}
+              className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-bold text-xs cursor-pointer transition-colors"
+            >
+              Retry Sync
+            </button>
+            {onRequireLogin && (
+              <button
+                type="button"
+                onClick={onRequireLogin}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs cursor-pointer transition-colors"
+              >
+                Sign In Again
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Toast Alert */}
       {toastMessage && (

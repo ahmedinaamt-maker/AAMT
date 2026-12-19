@@ -93,8 +93,22 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
   const [confirmDeleteMember, setConfirmDeleteMember] = useState<FirestoreUser | null>(null);
   const [isDeletingMember, setIsDeletingMember] = useState(false);
 
-  // Subscribe to Firestore users collection
+  const [authReady, setAuthReady] = useState<boolean>(() => Boolean(firebaseUser));
+
+  // Subscribe to Firebase Auth
   useEffect(() => {
+    const unsubAuth = subscribeToFirebaseAuth((fbUser) => {
+      setFirebaseUser(fbUser);
+      setAuthReady(true);
+    });
+    return () => {
+      unsubAuth();
+    };
+  }, []);
+
+  // Subscribe to Firestore users collection once Firebase Auth state has settled
+  useEffect(() => {
+    if (!authReady) return;
     setLoading(true);
     const unsubscribe = subscribeToFirestoreUsers(
       (loadedUsers) => {
@@ -102,7 +116,7 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
         setLoading(false);
       },
       (err) => {
-        console.error('Firestore users error:', err);
+        console.warn('Firestore users notice:', err);
         setLoading(false);
       }
     );
@@ -110,17 +124,7 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
     return () => {
       unsubscribe();
     };
-  }, []);
-
-  // Subscribe to Firebase Auth
-  useEffect(() => {
-    const unsubAuth = subscribeToFirebaseAuth((fbUser) => {
-      setFirebaseUser(fbUser);
-    });
-    return () => {
-      unsubAuth();
-    };
-  }, []);
+  }, [authReady, firebaseUser?.uid]);
 
   // Automatically normalize any legacy random auto-ID user docs (e.g. hamza) to username doc IDs
   useEffect(() => {

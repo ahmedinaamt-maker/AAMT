@@ -43,6 +43,7 @@ import {
   subscribeToFirestoreUsers, 
   subscribeToUserDocument, 
   subscribeToFirebaseAuth,
+  getCurrentFirebaseAuthUser,
   checkFirestoreUserAuthorization,
   signOutFirebaseAuth
 } from './services/firebaseAuthUserService';
@@ -262,6 +263,7 @@ export default function App() {
               if (!prev) return null;
               const updated: AuthUser = {
                 ...prev,
+                username: res.user!.username || prev.username,
                 firestoreDocId: res.user!.id,
                 modules: res.user!.modules,
                 badge: res.user!.badge || prev.badge,
@@ -287,6 +289,7 @@ export default function App() {
             if (!prev) return null;
             const updated: AuthUser = {
               ...prev,
+              username: liveUser.username || prev.username,
               firestoreDocId: liveUser.id,
               modules: liveUser.modules,
               badge: liveUser.badge,
@@ -318,6 +321,7 @@ export default function App() {
             if (!prev) return null;
             const updated: AuthUser = {
               ...prev,
+              username: matched.username || prev.username,
               firestoreDocId: matched.id,
               modules: matched.modules,
               badge: matched.badge,
@@ -331,12 +335,18 @@ export default function App() {
       });
     };
 
-    // Attach listeners immediately
-    attachListeners();
+    let attachedUid: string | null = null;
 
-    // Re-attach whenever Firebase Authentication initializes or refreshes tokens
+    const existingFbUser = getCurrentFirebaseAuthUser();
+    if (existingFbUser) {
+      attachedUid = existingFbUser.uid;
+      attachListeners();
+    }
+
+    // Attach/re-attach once Firebase Authentication initializes or refreshes tokens
     const unsubAuth = subscribeToFirebaseAuth((fbUser) => {
-      if (fbUser) {
+      if (fbUser && fbUser.uid !== attachedUid) {
+        attachedUid = fbUser.uid;
         attachListeners();
       }
     });
@@ -451,6 +461,41 @@ export default function App() {
     } else {
       clearSession();
     }
+  };
+
+  const handleUserProfileUpdated = (updates: {
+    username: string;
+    fullName?: string;
+    email?: string;
+    firestoreDocId?: string;
+    passwordChanged: boolean;
+  }) => {
+    setCurrentUser((prev) => {
+      if (!prev) return null;
+      const next: AuthUser = {
+        ...prev,
+        username: updates.username || prev.username,
+        fullName: updates.fullName || prev.fullName,
+        email: updates.email || prev.email,
+        firestoreDocId: updates.firestoreDocId || prev.firestoreDocId,
+      };
+      try {
+        localStorage.setItem('aat_current_auth_user', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+
+    const newLog: AuditLogItem = {
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toLocaleString(),
+      actor: updates.username || currentUser?.username || 'admin',
+      action: updates.passwordChanged ? 'Updated Password & Account Profile' : 'Updated Account Username',
+      target: updates.email || updates.username,
+      deviceOrigin: 'Web Management',
+    };
+    setAuditLogs((prev) => [newLog, ...prev]);
   };
 
   // Appointment Handlers
@@ -640,6 +685,7 @@ export default function App() {
               activeModule={activeModule}
               onSelectModule={triggerModuleFlip}
               onLogout={handleLogout}
+              onUserProfileUpdated={handleUserProfileUpdated}
               isDarkTheme={isDarkTheme}
               onToggleDarkTheme={handleToggleDarkTheme}
               moduleFlipPhase={moduleFlipPhase}
@@ -704,6 +750,7 @@ export default function App() {
               queueItems={queueItems}
               onAdvanceStage={handleAdvanceQueueStage}
               onAddJobCard={handleAddJobCard}
+              onRequireLogin={handleLogout}
             />
           )}
             </DashboardLayout>

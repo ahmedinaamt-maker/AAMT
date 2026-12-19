@@ -101,6 +101,7 @@ export interface QueueChildListenerHandlers<T> {
   onChildChanged?: (item: T) => void;
   onChildRemoved?: (id: string, bikeNumber?: string) => void;
   onListChange?: (items: T[]) => void;
+  onConnected?: () => void;
 }
 
 /**
@@ -592,6 +593,7 @@ export function subscribeToActiveQueue(
 
   const itemsMap = new Map<string, FirebaseActiveQueueRecord>();
   let unsub: (() => void) | null = null;
+  let hasInitialSnapshot = false;
 
   const emitListChange = () => {
     if (handlers.onListChange) {
@@ -604,6 +606,7 @@ export function subscribeToActiveQueue(
     unsub = onSnapshot(
       colRef,
       (snapshot) => {
+        handlers.onConnected?.();
         let changed = false;
         snapshot.docChanges().forEach((change) => {
           const key = change.doc.id;
@@ -640,7 +643,8 @@ export function subscribeToActiveQueue(
           }
         });
 
-        if (changed) {
+        if (changed || !hasInitialSnapshot) {
+          hasInitialSnapshot = true;
           emitListChange();
         }
       },
@@ -1046,6 +1050,7 @@ export function subscribeToReadyForPickup(
 
   const itemsMap = new Map<string, FirebaseReadyBikeRecord>();
   let unsub: (() => void) | null = null;
+  let hasInitialSnapshot = false;
 
   const emitListChange = () => {
     if (handlers.onListChange) {
@@ -1058,6 +1063,7 @@ export function subscribeToReadyForPickup(
     unsub = onSnapshot(
       colRef,
       (snapshot) => {
+        handlers.onConnected?.();
         let changed = false;
         snapshot.docChanges().forEach((change) => {
           const key = change.doc.id;
@@ -1094,7 +1100,8 @@ export function subscribeToReadyForPickup(
           }
         });
 
-        if (changed) {
+        if (changed || !hasInitialSnapshot) {
+          hasInitialSnapshot = true;
           emitListChange();
         }
       },
@@ -1371,6 +1378,7 @@ export function subscribeToInProgress(
 
   const itemsMap = new Map<string, FirebaseInProgressBikeRecord>();
   let unsub: (() => void) | null = null;
+  let hasInitialSnapshot = false;
 
   const emitListChange = () => {
     if (handlers.onListChange) {
@@ -1383,6 +1391,7 @@ export function subscribeToInProgress(
     unsub = onSnapshot(
       colRef,
       (snapshot) => {
+        handlers.onConnected?.();
         let changed = false;
         snapshot.docChanges().forEach((change) => {
           const key = change.doc.id;
@@ -1419,7 +1428,8 @@ export function subscribeToInProgress(
           }
         });
 
-        if (changed) {
+        if (changed || !hasInitialSnapshot) {
+          hasInitialSnapshot = true;
           emitListChange();
         }
       },

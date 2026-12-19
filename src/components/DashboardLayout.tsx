@@ -6,6 +6,7 @@ import {
 import { AuthUser } from '../types';
 import { BRAND_LOGO_URL } from '../assets/brandLogo';
 import { GarageSideMenu } from './GarageSideMenu';
+import { ChangeAccountCredentialsModal } from './ChangeAccountCredentialsModal';
 
 export type ActiveModule = 
   | 'search'
@@ -24,6 +25,13 @@ interface DashboardLayoutProps {
   activeModule: DashboardViewMode;
   onSelectModule: (module: DashboardViewMode) => void;
   onLogout: () => void;
+  onUserProfileUpdated?: (updates: {
+    username: string;
+    fullName?: string;
+    email?: string;
+    firestoreDocId?: string;
+    passwordChanged: boolean;
+  }) => void;
   isDarkTheme: boolean;
   onToggleDarkTheme: () => void;
   moduleFlipPhase?: ScreenFlipPhase;
@@ -35,12 +43,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   activeModule,
   onSelectModule,
   onLogout,
+  onUserProfileUpdated,
   isDarkTheme,
   onToggleDarkTheme,
   moduleFlipPhase = 'idle',
   children,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const moduleFlipClass =
     moduleFlipPhase === 'out-forward'
@@ -89,10 +99,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
 
           {/* Right: User Role & Logout */}
-          <div className="flex items-center gap-3.5">
-            <span className="text-xs sm:text-sm font-semibold text-neutral-600 hidden sm:inline">
+          <div className="flex items-center gap-2.5 sm:gap-3.5">
+            <button
+              type="button"
+              onClick={() => setProfileModalOpen(true)}
+              title="Change Username & Password"
+              className="text-xs sm:text-sm font-semibold text-neutral-600 hover:text-[#1ea74d] hover:bg-neutral-100/80 px-2.5 py-1.5 rounded-xl transition-colors cursor-pointer truncate max-w-[130px] sm:max-w-none"
+            >
               {user.fullName}
-            </span>
+            </button>
             <button
               onClick={onLogout}
               className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-neutral-600 hover:text-rose-600 hover:bg-neutral-50 transition-colors cursor-pointer flex items-center gap-1.5 border border-neutral-200/80 shadow-2xs"
@@ -130,6 +145,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         onToggleDarkTheme={onToggleDarkTheme}
         user={user}
         isTvDisplayMode={user.badge === 'TV ONLY'}
+      />
+
+      {/* Account Username & Password Modal */}
+      <ChangeAccountCredentialsModal
+        isOpen={profileModalOpen}
+        user={user}
+        isDarkTheme={isDarkTheme}
+        onClose={() => setProfileModalOpen(false)}
+        onSaved={(updates) => {
+          onUserProfileUpdated?.(updates);
+        }}
       />
     </div>
   );
