@@ -74,9 +74,11 @@ export default function App() {
   });
   const [activeModule, setActiveModule] = useState<DashboardViewMode>(() => {
     try {
+      // Remove any legacy localStorage value so a fresh login/tab never jumps back to an old module
+      localStorage.removeItem('aat_active_module');
       const savedUser = localStorage.getItem('aat_current_auth_user');
       if (!savedUser) return 'grid';
-      const savedModule = localStorage.getItem('aat_active_module') as DashboardViewMode | null;
+      const savedModule = sessionStorage.getItem('aat_active_module') as DashboardViewMode | null;
       const validModules: DashboardViewMode[] = [
         'grid',
         'search',
@@ -102,6 +104,7 @@ export default function App() {
   const [moduleFlipPhase, setModuleFlipPhase] = useState<ScreenFlipPhase>('idle');
   const viewFlipTimerRef = useRef<number | null>(null);
   const moduleFlipTimerRef = useRef<number | null>(null);
+  const isLoggingOutRef = useRef(false);
 
   useLayoutEffect(() => {
     if (showStartupIntro && startupIntroMode === 'fade-center' && pageLayerRef.current) {
@@ -118,12 +121,13 @@ export default function App() {
   }, [currentView]);
 
   useEffect(() => {
+    if (!currentUser || currentView !== 'dashboard' || isLoggingOutRef.current) return;
     try {
-      localStorage.setItem('aat_active_module', activeModule);
+      sessionStorage.setItem('aat_active_module', activeModule);
     } catch {
       // ignore storage errors
     }
-  }, [activeModule]);
+  }, [activeModule, currentUser, currentView]);
 
   useEffect(() => {
     return () => {
@@ -168,6 +172,7 @@ export default function App() {
   };
 
   const triggerModuleFlip = (nextMod: DashboardViewMode) => {
+    if (isLoggingOutRef.current) return;
     if (nextMod === activeModule) return;
     if (nextMod !== 'grid' && currentUser && !isModulePermitted(currentUser, nextMod as ActiveModule)) {
       return;
@@ -242,10 +247,12 @@ export default function App() {
       uLower === 'admin' || eLower.includes('admin') ? 'admin' : '',
     ])).filter(Boolean) as string[];
 
+    let isCancelled = false;
     let singleUnsubs: (() => void)[] = [];
     let unsubCol: (() => void) = () => {};
 
     const attachListeners = () => {
+      if (isCancelled || isLoggingOutRef.current) return;
       // Clean up previous listeners
       singleUnsubs.forEach((unsub) => unsub());
       unsubCol();
@@ -254,13 +261,14 @@ export default function App() {
       const primaryTarget = docId || (isAhmed ? 'ahmed' : uLower);
       checkFirestoreUserAuthorization(primaryTarget)
         .then((res) => {
+          if (isCancelled || isLoggingOutRef.current) return;
           if (res.authorized && res.user) {
             if (res.user.status === 'Revoked') {
               handleLogout();
               return;
             }
             setCurrentUser((prev) => {
-              if (!prev) return null;
+              if (!prev || isCancelled || isLoggingOutRef.current) return prev;
               const updated: AuthUser = {
                 ...prev,
                 username: res.user!.username || prev.username,
@@ -280,13 +288,14 @@ export default function App() {
       // 1. Direct real-time listeners on individual document candidates (Instant, zero-latency sync)
       singleUnsubs = docIdCandidates.map((candidateId) =>
         subscribeToUserDocument(candidateId, (liveUser) => {
+          if (isCancelled || isLoggingOutRef.current) return;
           if (liveUser.status === 'Revoked') {
             console.warn('Account status revoked by manager');
             handleLogout();
             return;
           }
           setCurrentUser((prev) => {
-            if (!prev) return null;
+            if (!prev || isCancelled || isLoggingOutRef.current) return prev;
             const updated: AuthUser = {
               ...prev,
               username: liveUser.username || prev.username,
@@ -304,6 +313,7 @@ export default function App() {
 
       // 2. Collection-level real-time listener (Ensures full synchronization across accounts)
       unsubCol = subscribeToFirestoreUsers((allUsers) => {
+        if (isCancelled || isLoggingOutRef.current) return;
         const matched =
           (docId ? allUsers.find((u) => u.id.toLowerCase().trim() === docId) : undefined) ||
           allUsers.find((u) => u.id.toLowerCase().trim() === uLower) ||
@@ -318,7 +328,7 @@ export default function App() {
             return;
           }
           setCurrentUser((prev) => {
-            if (!prev) return null;
+            if (!prev || isCancelled || isLoggingOutRef.current) return prev;
             const updated: AuthUser = {
               ...prev,
               username: matched.username || prev.username,
@@ -345,6 +355,7 @@ export default function App() {
 
     // Attach/re-attach once Firebase Authentication initializes or refreshes tokens
     const unsubAuth = subscribeToFirebaseAuth((fbUser) => {
+      if (isCancelled || isLoggingOutRef.current) return;
       if (fbUser && fbUser.uid !== attachedUid) {
         attachedUid = fbUser.uid;
         attachListeners();
@@ -352,6 +363,7 @@ export default function App() {
     });
 
     return () => {
+      isCancelled = true;
       singleUnsubs.forEach((unsub) => unsub());
       unsubCol();
       unsubAuth();
@@ -414,9 +426,20 @@ export default function App() {
 
   // Auth Handlers with 3D Screen Flip Transitions
   const handleOpenManagementPortal = () => {
-    if (currentUser) {
+    if (moduleFlipTimerRef.current !== null) {
+      window.clearTimeout(moduleFlipTimerRef.current);
+      moduleFlipTimerRef.current = null;
+    }
+    if (currentUser && !isLoggingOutRef.current) {
+      try {
+        localStorage.removeItem('aat_active_module');
+        sessionStorage.setItem('aat_active_module', 'grid');
+      } catch {
+        // ignore storage errors
+      }
       triggerViewFlip('dashboard', 'forward', () => {
         setActiveModule('grid');
+        setModuleFlipPhase('idle');
       });
     } else {
       triggerViewFlip('login', 'forward');
@@ -424,6 +447,21 @@ export default function App() {
   };
 
   const handleLoginSuccess = (user: AuthUser) => {
+    isLoggingOutRef.current = false;
+    if (moduleFlipTimerRef.current !== null) {
+      window.clearTimeout(moduleFlipTimerRef.current);
+      moduleFlipTimerRef.current = null;
+    }
+    // Always start fresh on the Home (Portal Modules Grid) page after login
+    try {
+      localStorage.removeItem('aat_active_module');
+      sessionStorage.setItem('aat_active_module', 'grid');
+    } catch {
+      // ignore storage errors
+    }
+    setActiveModule('grid');
+    setModuleFlipPhase('idle');
+
     const newLog: AuditLogItem = {
       id: `log-${Date.now()}`,
       timestamp: new Date().toLocaleString(),
@@ -441,25 +479,35 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    isLoggingOutRef.current = true;
+    if (moduleFlipTimerRef.current !== null) {
+      window.clearTimeout(moduleFlipTimerRef.current);
+      moduleFlipTimerRef.current = null;
+    }
+    // Immediately purge stored session & active module so a reload/re-login never resumes the old module
+    try {
+      localStorage.removeItem('aat_current_auth_user');
+      localStorage.removeItem('aat_remember_user');
+      localStorage.removeItem('aat_active_module');
+      sessionStorage.clear();
+    } catch {
+      // ignore storage errors
+    }
+
     signOutFirebaseAuth().catch(() => {});
-    const clearSession = () => {
-      try {
-        localStorage.removeItem('aat_current_auth_user');
-        localStorage.removeItem('aat_remember_user');
-        localStorage.removeItem('aat_active_module');
-        sessionStorage.clear();
-      } catch {
-        // ignore storage errors
-      }
+
+    const finalizeLogout = () => {
       setCurrentUser(null);
       setActiveModule('grid');
+      setModuleFlipPhase('idle');
       setLoginResetKey((prev) => prev + 1);
+      isLoggingOutRef.current = false;
     };
 
     if (currentView !== 'landing') {
-      triggerViewFlip('landing', 'back', clearSession);
+      triggerViewFlip('landing', 'back', finalizeLogout);
     } else {
-      clearSession();
+      finalizeLogout();
     }
   };
 
