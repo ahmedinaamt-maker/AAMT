@@ -28,6 +28,7 @@ export interface FirebaseAppointmentRecord {
   serviceType: string; // e.g. "SERVICE_APPOINTMENT"
   status: 'CONFIRMED' | 'MISSED' | 'COMPLETED' | string;
   notes?: string;
+  issues?: string;
   preferredDate?: number;
   raw?: any;
 }
@@ -93,6 +94,41 @@ export function extractBikePlate(item: any): string {
 }
 
 /**
+ * Extract clean user-written bike issues/requests from either explicit issue fields
+ * or the notes string (stripping metadata tags like [Manual: ...], [ID: ...], [Time: ...]).
+ */
+export function extractAppointmentIssues(item: any): string {
+  if (!item || typeof item !== 'object') return '';
+
+  const parts: string[] = [];
+
+  const candidateFields = [
+    item.issues,
+    item.issue,
+    item.serviceNotes,
+    item.service_notes,
+    item.problem,
+    item.complaint,
+    item.remarks,
+    item.description,
+    item.notes,
+  ];
+
+  for (const raw of candidateFields) {
+    if (typeof raw !== 'string') continue;
+    const cleaned = raw
+      .replace(/\[(?:Manual|Time|ID|Slot|Type|Ref|Booking):\s*[^\]]*\]/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (cleaned && !parts.some((p) => p.toLowerCase() === cleaned.toLowerCase())) {
+      parts.push(cleaned);
+    }
+  }
+
+  return parts.join(' • ');
+}
+
+/**
  * Filter and parse appointments from Realtime Database node "appointments".
  * Any appointments marked MISSED or COMPLETED are excluded from Confirmed view.
  */
@@ -128,6 +164,7 @@ export function parseAppointmentsObject(data: any, filterConfirmedOnly: boolean 
         serviceType: String(val.serviceType || 'SERVICE_APPOINTMENT'),
         status: rawStatus,
         notes: val.notes || '',
+        issues: extractAppointmentIssues(val),
         preferredDate: val.preferredDate,
         raw: val,
       };
@@ -515,6 +552,13 @@ export async function createFirebaseManualAppointment(data: {
   }
 }
 
+export interface ReleasedSlotSnapshot {
+  daily_capacity: number;
+  slot_times: Record<string, string>;
+  slot_quantities: Record<string, number>;
+  locked_at: number;
+}
+
 export interface FirebaseAppointmentSettings {
   appointments_per_day?: number;
   authorized_management_view?: boolean;
@@ -525,6 +569,7 @@ export interface FirebaseAppointmentSettings {
   daily_booking_capacity?: number;
   disable_appointments?: boolean;
   disabled?: boolean;
+  next_release_effective_date?: string;
   rebooking_interval_days?: number;
   release_am_pm?: 'AM' | 'PM';
   release_days_offset?: number;
@@ -534,6 +579,7 @@ export interface FirebaseAppointmentSettings {
   release_minute?: number;
   release_slot_times?: string;
   release_time?: string;
+  released_slot_snapshots?: Record<string, ReleasedSlotSnapshot>;
   slot_times?: Record<string, string>;
   slot_quantities?: Record<string, number>;
   status?: string;

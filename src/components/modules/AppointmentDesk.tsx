@@ -25,7 +25,8 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
-  Lock
+  Lock,
+  ArrowDown
 } from 'lucide-react';
 import { Appointment, AuthUser } from '../../types';
 import { isAppointmentSubmodulePermitted } from '../../utils/permissionUtils';
@@ -41,6 +42,7 @@ import {
   computeQatarReleaseTarget,
   FirebaseAppointmentSettings,
   FirebaseAppointmentRecord,
+  ReleasedSlotSnapshot,
 } from '../../services/firebaseAppointmentService';
 import {
   GarageTimingsData,
@@ -212,8 +214,7 @@ interface SlotTimingWarningItem {
 }
 
 interface PendingTimingConfirmation {
-  mode: 'single' | 'all';
-  slotId?: number;
+  mode: 'all';
   warnings: SlotTimingWarningItem[];
   openingLabel: string;
   closingLabel: string;
@@ -297,6 +298,129 @@ function serializeSettingsState(
       .slice(0, capacity)
       .map((s) => `${s.id}:${s.hour}:${s.minute}:${s.period}:${normalizeSlotQuantity(s.quantity)}`),
   });
+}
+
+interface SavedSlotsTemplate {
+  dailyCapacity: number;
+  slots: AppointmentSlotSetting[];
+  slotTimes: Record<string, string>;
+  slotQuantities: Record<string, number>;
+}
+
+function parseDDMMYYYYToUtcMs(dateStr: string): number | null {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return null;
+  const d = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const y = parseInt(parts[2], 10);
+  if (isNaN(d) || isNaN(m) || isNaN(y)) return null;
+  return Date.UTC(y, m - 1, d);
+}
+
+function formatUtcDateDDMMYYYY(d: Date): string {
+  return `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}`;
+}
+
+function pruneOldSnapshots(
+  snapshots: Record<string, ReleasedSlotSnapshot>,
+  todayDDMMYYYY: string,
+  maxAgeDays = 7
+): Record<string, ReleasedSlotSnapshot> {
+  const todayMs = parseDDMMYYYYToUtcMs(todayDDMMYYYY);
+  if (todayMs === null) return { ...snapshots };
+  const cutoffMs = todayMs - maxAgeDays * 86400 * 1000;
+  const pruned: Record<string, ReleasedSlotSnapshot> = {};
+  Object.entries(snapshots).forEach(([dateKey, snap]) => {
+    const ms = parseDDMMYYYYToUtcMs(dateKey);
+    if (ms === null || ms >= cutoffMs) {
+      pruned[dateKey] = snap;
+    }
+  });
+  return pruned;
+}
+
+function buildSnapshotFromTemplate(tpl: SavedSlotsTemplate): ReleasedSlotSnapshot {
+  const slot_times: Record<string, string> = {};
+  const slot_quantities: Record<string, number> = {};
+  tpl.slots.slice(0, tpl.dailyCapacity).forEach((s, idx) => {
+    const key = `slot_${idx}`;
+    slot_times[key] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+    slot_quantities[key] = normalizeSlotQuantity(s.quantity);
+  });
+  return {
+    daily_capacity: tpl.dailyCapacity,
+    slot_times,
+    slot_quantities,
+    locked_at: Date.now(),
+  };
+}
+
+function buildTemplateFromRtdb(
+  data: FirebaseAppointmentSettings,
+  fallbackCapacity: number,
+  fallbackSlots: AppointmentSlotSetting[]
+): SavedSlotsTemplate {
+  const cap = Math.max(
+    1,
+    Number(data.daily_booking_capacity ?? data.appointments_per_day ?? fallbackCapacity ?? 11)
+  );
+  const parsedSlots = data.slot_times
+    ? parseSlotsFromTimes(data.slot_times, cap, data.slot_quantities)
+    : fallbackSlots.slice(0, cap).map((s) => ({ ...s, quantity: normalizeSlotQuantity(s.quantity) }));
+  const slotTimes: Record<string, string> = {};
+  const slotQuantities: Record<string, number> = {};
+  parsedSlots.slice(0, cap).forEach((s, idx) => {
+    const key = `slot_${idx}`;
+    slotTimes[key] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+    slotQuantities[key] = normalizeSlotQuantity(s.quantity);
+  });
+  return {
+    dailyCapacity: cap,
+    slots: parsedSlots,
+    slotTimes,
+    slotQuantities,
+  };
+}
+
+function snapshotSignature(
+  dailyCapacity: number,
+  slotsList: AppointmentSlotSetting[]
+): string {
+  return slotsList
+    .slice(0, dailyCapacity)
+    .map((s) => `${s.id}:${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}:${s.period}:${normalizeSlotQuantity(s.quantity)}`)
+    .join('|');
+}
+
+function getReleasedDateKeysForClock(
+  rHour: number,
+  rMin: number,
+  rPer: 'AM' | 'PM',
+  rIntervalDays: number
+): { todayStr: string; releasedDateStrs: string[]; scheduledDateStr: string } {
+  const qNow = getQatarNowFields();
+  let releaseH24 = rHour % 12;
+  if (rPer === 'PM') releaseH24 += 12;
+  const isTodayReleasePassed =
+    qNow.hour24 > releaseH24 || (qNow.hour24 === releaseH24 && qNow.minute >= rMin);
+
+  const todayStr = `${String(qNow.day).padStart(2, '0')}-${String(qNow.monthIdx + 1).padStart(2, '0')}-${qNow.year}`;
+  const releasedDateStrs: string[] = [todayStr];
+  const releasedDaysCount = isTodayReleasePassed
+    ? Math.max(1, rIntervalDays)
+    : Math.max(0, rIntervalDays - 1);
+  for (let offset = 1; offset <= releasedDaysCount; offset++) {
+    const d = new Date(qNow.utcShiftedDate.getTime() + offset * 86400 * 1000);
+    releasedDateStrs.push(formatUtcDateDDMMYYYY(d));
+  }
+
+  const scheduledOffset = isTodayReleasePassed
+    ? Math.max(1, rIntervalDays) + 1
+    : Math.max(1, rIntervalDays);
+  const schedDate = new Date(qNow.utcShiftedDate.getTime() + scheduledOffset * 86400 * 1000);
+  const scheduledDateStr = formatUtcDateDDMMYYYY(schedDate);
+
+  return { todayStr, releasedDateStrs, scheduledDateStr };
 }
 
 export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
@@ -393,9 +517,41 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
 
   // Settings State (Synchronized with RTDB node "settings/appointment_settings")
   const rtdbSettingsRef = useRef<FirebaseAppointmentSettings | null>(null);
+  const savedTemplateRef = useRef<SavedSlotsTemplate | null>(null);
+  const hasUnsavedChangesRef = useRef(false);
+  const autoSnapshotDatesRef = useRef<string>('');
+  const saveApplyRef = useRef<HTMLDivElement | null>(null);
+  const [highlightSaveApply, setHighlightSaveApply] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
-  const [savingSlotId, setSavingSlotId] = useState<number | null>(null);
+  const [releasedSnapshots, setReleasedSnapshots] = useState<Record<string, ReleasedSlotSnapshot>>({});
+  const [savedTemplateConfig, setSavedTemplateConfig] = useState<SavedSlotsTemplate>(() => {
+    const cap = Number(localStorage.getItem('aat_daily_capacity') || 11);
+    let list = DEFAULT_SLOTS;
+    const saved = localStorage.getItem('aat_appointment_slots');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          list = parsed.map((s) => ({ ...s, quantity: normalizeSlotQuantity(s?.quantity) }));
+        }
+      } catch {}
+    }
+    const slotTimes: Record<string, string> = {};
+    const slotQuantities: Record<string, number> = {};
+    list.slice(0, cap).forEach((s, idx) => {
+      const key = `slot_${idx}`;
+      slotTimes[key] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+      slotQuantities[key] = normalizeSlotQuantity(s.quantity);
+    });
+    const initial: SavedSlotsTemplate = {
+      dailyCapacity: cap,
+      slots: list,
+      slotTimes,
+      slotQuantities,
+    };
+    return initial;
+  });
   const [garageTimings, setGarageTimings] = useState<GarageTimingsData>(() =>
     loadCachedGarageTimings()
   );
@@ -497,39 +653,84 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       if (!data) return;
       rtdbSettingsRef.current = data;
 
+      const cd = Number(data.cooldown_period_days ?? data.cooldown_period ?? 7);
+      const cap = Number(data.daily_booking_capacity ?? data.appointments_per_day ?? 11);
+      const rHour = Number(data.release_hour ?? 6);
+      const rMin = Number(data.release_minute ?? 30);
+      const rPer: 'AM' | 'PM' = (data.release_am_pm === 'AM' || data.release_am_pm === 'PM') ? data.release_am_pm : 'PM';
+      const rInt = Number(data.release_interval_window_days ?? data.release_interval_window ?? 1);
+
+      const dbTemplate = buildTemplateFromRtdb(data, cap, DEFAULT_SLOTS);
+      savedTemplateRef.current = dbTemplate;
+      setSavedTemplateConfig(dbTemplate);
+
+      const incomingSnapshots: Record<string, ReleasedSlotSnapshot> = {
+        ...(data.released_slot_snapshots || {}),
+      };
+
+      // Freeze any currently released dates (Today + any already-released future days) once,
+      // using the currently persisted RTDB template so future changes never alter released slots.
+      const { todayStr, releasedDateStrs } = getReleasedDateKeysForClock(rHour, rMin, rPer, rInt);
+      const prunedSnapshots = pruneOldSnapshots(incomingSnapshots, todayStr);
+      const missingDates = releasedDateStrs.filter((dateKey) => !prunedSnapshots[dateKey]);
+      if (missingDates.length > 0) {
+        const missingSignature = missingDates.join(',');
+        missingDates.forEach((dateKey) => {
+          prunedSnapshots[dateKey] = buildSnapshotFromTemplate(dbTemplate);
+        });
+        if (autoSnapshotDatesRef.current !== missingSignature) {
+          autoSnapshotDatesRef.current = missingSignature;
+          void saveFirebaseAppointmentSettings({
+            released_slot_snapshots: prunedSnapshots,
+          });
+        }
+      }
+      setReleasedSnapshots(prunedSnapshots);
+      if (rtdbSettingsRef.current) {
+        rtdbSettingsRef.current.released_slot_snapshots = prunedSnapshots;
+      }
+
+      // Sync countdown target regardless of local edit state
+      if (data.countdown_target_ms && data.countdown_target_ms > Date.now()) {
+        const diffSec = Math.max(0, Math.floor((data.countdown_target_ms - Date.now()) / 1000));
+        setCountdownSeconds(diffSec);
+      } else {
+        const target = computeQatarReleaseTarget(rHour, rMin, rPer);
+        setCountdownSeconds(target.secondsRemaining);
+      }
+
+      // Keep disable toggle live-synced
       const isDis = Boolean(data.disabled || data.disable_appointments || data.status === 'DISABLED');
       setDisableAppointments(isDis);
       localStorage.setItem('aat_disable_appointments', JSON.stringify(isDis));
 
-      const cd = Number(data.cooldown_period_days ?? data.cooldown_period ?? 7);
+      // Do not clobber the user's unsaved slot edits during background sync/polling
+      if (hasUnsavedChangesRef.current) {
+        return;
+      }
+
       setCooldownDays(cd);
       localStorage.setItem('aat_cooldown_days', String(cd));
 
-      const cap = Number(data.daily_booking_capacity ?? data.appointments_per_day ?? 11);
       setDailyCapacity(cap);
       localStorage.setItem('aat_daily_capacity', String(cap));
 
-      const rHour = Number(data.release_hour ?? 6);
       setReleaseHour(rHour);
       localStorage.setItem('aat_release_hour', String(rHour));
 
-      const rMin = Number(data.release_minute ?? 30);
       setReleaseMinute(rMin);
       localStorage.setItem('aat_release_minute', String(rMin));
 
-      const rPer: 'AM' | 'PM' = (data.release_am_pm === 'AM' || data.release_am_pm === 'PM') ? data.release_am_pm : 'PM';
       setReleasePeriod(rPer);
       localStorage.setItem('aat_release_period', rPer);
 
-      const rInt = Number(data.release_interval_window_days ?? data.release_interval_window ?? 1);
       setReleaseIntervalDays(rInt);
       localStorage.setItem('aat_release_interval_days', String(rInt));
 
-      let parsedSlots = DEFAULT_SLOTS;
+      const parsedSlots = dbTemplate.slots;
       const initialSavedTimes: Record<number, string> = {};
       const initialSavedQuantities: Record<number, number> = {};
       if (data.slot_times) {
-        parsedSlots = parseSlotsFromTimes(data.slot_times, cap, data.slot_quantities);
         setSlots(parsedSlots);
         localStorage.setItem('aat_appointment_slots', JSON.stringify(parsedSlots));
         const hasZeroIndexedSlots = Boolean(data.slot_times['slot_0']);
@@ -550,15 +751,6 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       }
       setSavedSlotTimes(initialSavedTimes);
       setSavedSlotQuantities(initialSavedQuantities);
-
-      // Sync countdown target
-      if (data.countdown_target_ms && data.countdown_target_ms > Date.now()) {
-        const diffSec = Math.max(0, Math.floor((data.countdown_target_ms - Date.now()) / 1000));
-        setCountdownSeconds(diffSec);
-      } else {
-        const target = computeQatarReleaseTarget(rHour, rMin, rPer);
-        setCountdownSeconds(target.secondsRemaining);
-      }
 
       // Establish baseline snapshot so hasUnsavedChanges starts as false
       const baseline = serializeSettingsState(cd, cap, rHour, rMin, rPer, rInt, parsedSlots);
@@ -612,6 +804,10 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     if (!savedSnapshot) return false;
     return currentSerialized !== savedSnapshot;
   }, [currentSerialized, savedSnapshot]);
+
+  useEffect(() => {
+    hasUnsavedChangesRef.current = hasUnsavedChanges;
+  }, [hasUnsavedChanges]);
 
   // Persist Settings Handlers
   const handleToggleDisable = async () => {
@@ -745,132 +941,57 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     });
   };
 
-  const executeSaveSingleSlot = async (slotId: number) => {
-    setSavingSlotId(slotId);
-    try {
-      const targetSlot = slots.find((s) => s.id === slotId);
-      if (!targetSlot) return;
-
-      const newTimeStr = `${String(targetSlot.hour).padStart(2, '0')}:${String(targetSlot.minute).padStart(2, '0')} ${targetSlot.period}`;
-      const newQty = normalizeSlotQuantity(targetSlot.quantity);
-
-      // 1. Prepare slot_times and slot_quantities keeping all existing slots in the SAME node
-      const currentSlotTimes: Record<string, string> = {
-        ...(rtdbSettingsRef.current?.slot_times || {})
-      };
-      const currentSlotQuantities: Record<string, number> = {
-        ...(rtdbSettingsRef.current?.slot_quantities || {})
-      };
-      const key = `slot_${slotId - 1}`;
-      currentSlotTimes[key] = newTimeStr;
-      currentSlotQuantities[key] = newQty;
-
-      // 2. Build payload; if saving a newly added slot beyond RTDB capacity, persist capacity too
-      // so the live RTDB listener does not slice the new slot off on echo.
-      const rtdbCap = Number(
-        rtdbSettingsRef.current?.daily_booking_capacity ??
-          rtdbSettingsRef.current?.appointments_per_day ??
-          0
-      );
-      const payload: Partial<FirebaseAppointmentSettings> = {
-        slot_times: currentSlotTimes,
-        slot_quantities: currentSlotQuantities,
-      };
-      if (slotId > rtdbCap) {
-        const syncedCap = Math.max(dailyCapacity, slotId);
-        payload.daily_booking_capacity = syncedCap;
-        payload.appointments_per_day = syncedCap;
-      }
-
-      // 3. Save to RTDB node settings/appointment_settings
-      await saveFirebaseAppointmentSettings(payload);
-
-      // 4. Update savedSlotTimes & savedSlotQuantities state
-      setSavedSlotTimes((prev) => ({
-        ...prev,
-        [slotId]: newTimeStr,
-      }));
-      setSavedSlotQuantities((prev) => ({
-        ...prev,
-        [slotId]: newQty,
-      }));
-
-      // 5. Update rtdbSettingsRef
-      if (rtdbSettingsRef.current) {
-        rtdbSettingsRef.current.slot_times = currentSlotTimes;
-        rtdbSettingsRef.current.slot_quantities = currentSlotQuantities;
-        if (payload.daily_booking_capacity) {
-          rtdbSettingsRef.current.daily_booking_capacity = payload.daily_booking_capacity;
-          rtdbSettingsRef.current.appointments_per_day = payload.appointments_per_day;
-        }
-      }
-    } catch (err) {
-      console.error('Failed to save slot timing:', err);
-    } finally {
-      setSavingSlotId(null);
+  const scrollToSaveApply = () => {
+    if (saveApplyRef.current) {
+      saveApplyRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightSaveApply(true);
+      window.setTimeout(() => setHighlightSaveApply(false), 1800);
     }
-  };
-
-  const handleSaveSingleSlot = (slotId: number) => {
-    const targetSlot = slots.find((s) => s.id === slotId);
-    if (!targetSlot) return;
-
-    const currentTimeStr = `${String(targetSlot.hour).padStart(2, '0')}:${String(targetSlot.minute).padStart(2, '0')} ${targetSlot.period}`;
-    const isTimeChanged = !savedSlotTimes[slotId] || savedSlotTimes[slotId] !== currentTimeStr;
-
-    if (isTimeChanged) {
-      const check = evaluateSlotOperatingHours(targetSlot, garageTimings);
-      if (check.status !== 'ok') {
-        setPendingTimingConfirm({
-          mode: 'single',
-          slotId,
-          openingLabel: check.openingLabel,
-          closingLabel: check.closingLabel,
-          warnings: [
-            {
-              slotId,
-              timeStr: check.timeStr,
-              status: check.status,
-              minutesUntilClose: check.minutesUntilClose,
-            },
-          ],
-        });
-        return;
-      }
-    }
-
-    void executeSaveSingleSlot(slotId);
   };
 
   const executeSaveAndApplySettings = async () => {
     setIsSavingSettings(true);
     try {
-      // 1. Calculate new countdown target according to new setting (Qatar Time UTC+3)
+      // 1. Freeze currently released dates (Today + any already-released dates) using the
+      //    PRE-CHANGE persisted template so changes NEVER apply to slots already released.
+      const prevTemplate =
+        savedTemplateRef.current ||
+        (rtdbSettingsRef.current
+          ? buildTemplateFromRtdb(rtdbSettingsRef.current, savedTemplateConfig.dailyCapacity, savedTemplateConfig.slots)
+          : savedTemplateConfig);
+
+      const { todayStr, releasedDateStrs, scheduledDateStr } = getReleasedDateKeysForClock(
+        Number(rtdbSettingsRef.current?.release_hour ?? releaseHour),
+        Number(rtdbSettingsRef.current?.release_minute ?? releaseMinute),
+        (rtdbSettingsRef.current?.release_am_pm === 'AM' || rtdbSettingsRef.current?.release_am_pm === 'PM'
+          ? rtdbSettingsRef.current.release_am_pm
+          : releasePeriod),
+        Number(rtdbSettingsRef.current?.release_interval_window_days ?? rtdbSettingsRef.current?.release_interval_window ?? releaseIntervalDays)
+      );
+
+      const nextReleasedSnapshots = pruneOldSnapshots(
+        {
+          ...(rtdbSettingsRef.current?.released_slot_snapshots || {}),
+          ...releasedSnapshots,
+        },
+        todayStr
+      );
+
+      releasedDateStrs.forEach((dateKey) => {
+        if (!nextReleasedSnapshots[dateKey]) {
+          nextReleasedSnapshots[dateKey] = buildSnapshotFromTemplate(prevTemplate);
+        }
+      });
+
+      // 2. Calculate new countdown target according to new setting (Qatar Time UTC+3)
       const target = computeQatarReleaseTarget(releaseHour, releaseMinute, releasePeriod);
       setCountdownSeconds(target.secondsRemaining);
 
-      // 2. Prepare slot_times object keeping all existing slots 0 to 10
-      const currentSlotTimes: Record<string, string> = {
-        ...(rtdbSettingsRef.current?.slot_times || {
-          slot_0: "08:00 AM",
-          slot_1: "09:00 AM",
-          slot_2: "10:00 AM",
-          slot_3: "11:00 AM",
-          slot_4: "12:00 PM",
-          slot_5: "01:00 PM",
-          slot_6: "02:00 PM",
-          slot_7: "03:00 PM",
-          slot_8: "04:00 PM",
-          slot_9: "05:00 PM",
-          slot_10: "06:00 PM"
-        })
-      };
-
-      // Update all active slots (time & quantity) up to daily capacity inside the SAME RTDB node
-      const currentSlotQuantities: Record<string, number> = {
-        ...(rtdbSettingsRef.current?.slot_quantities || {}),
-      };
-      slots.slice(0, dailyCapacity).forEach((s, idx) => {
+      // 3. Prepare next-release slot_times & slot_quantities for active slots up to dailyCapacity
+      const currentSlotTimes: Record<string, string> = {};
+      const currentSlotQuantities: Record<string, number> = {};
+      const activeSlots = slots.slice(0, dailyCapacity);
+      activeSlots.forEach((s, idx) => {
         const key = `slot_${idx}`;
         currentSlotTimes[key] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
         currentSlotQuantities[key] = normalizeSlotQuantity(s.quantity);
@@ -878,8 +999,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
 
       const releaseTimeStr = `${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod}`;
 
-      // 3. Save to RTDB node settings/appointment_settings
-      await saveFirebaseAppointmentSettings({
+      const payload: Partial<FirebaseAppointmentSettings> = {
         disabled: disableAppointments,
         disable_appointments: disableAppointments,
         cooldown_period: cooldownDays,
@@ -899,20 +1019,43 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
         countdown_target_formatted: target.targetFormatted,
         slot_times: currentSlotTimes,
         slot_quantities: currentSlotQuantities,
+        released_slot_snapshots: nextReleasedSnapshots,
+        next_release_effective_date: scheduledDateStr,
         status: disableAppointments ? 'DISABLED' : 'ACTIVE',
-      });
+      };
 
-      // 4. Update all savedSlotTimes and savedSlotQuantities to reflect newly saved values
+      // 4. Save to RTDB node settings/appointment_settings (single existing node, no new permissions)
+      await saveFirebaseAppointmentSettings(payload);
+
+      // 5. Update saved template, released snapshots, and local baseline state
+      const newTemplate: SavedSlotsTemplate = {
+        dailyCapacity,
+        slots: slots.map((s) => ({ ...s, quantity: normalizeSlotQuantity(s.quantity) })),
+        slotTimes: currentSlotTimes,
+        slotQuantities: currentSlotQuantities,
+      };
+      savedTemplateRef.current = newTemplate;
+      setSavedTemplateConfig(newTemplate);
+      setReleasedSnapshots(nextReleasedSnapshots);
+
+      if (rtdbSettingsRef.current) {
+        rtdbSettingsRef.current = {
+          ...rtdbSettingsRef.current,
+          ...payload,
+        };
+      }
+
       const updatedSavedTimes: Record<number, string> = {};
       const updatedSavedQuantities: Record<number, number> = {};
-      slots.slice(0, dailyCapacity).forEach((s) => {
+      activeSlots.forEach((s) => {
         updatedSavedTimes[s.id] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
         updatedSavedQuantities[s.id] = normalizeSlotQuantity(s.quantity);
       });
       setSavedSlotTimes(updatedSavedTimes);
       setSavedSlotQuantities(updatedSavedQuantities);
 
-      // 5. Mark clean state
+      // 6. Mark clean state
+      hasUnsavedChangesRef.current = false;
       setSavedSnapshot(currentSerialized);
     } catch (err) {
       console.error('Failed to save & apply settings:', err);
@@ -963,11 +1106,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     setPendingTimingConfirm(null);
     if (!pending) return;
 
-    if (pending.mode === 'single' && pending.slotId !== undefined) {
-      void executeSaveSingleSlot(pending.slotId);
-    } else if (pending.mode === 'all') {
-      void executeSaveAndApplySettings();
-    }
+    void executeSaveAndApplySettings();
   };
 
   // Manual Booking Form State matching image_8f0180fe.png & image_a6be7ea1.png
@@ -1236,12 +1375,44 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
   }, []);
 
   const qatarLive = useMemo(() => getQatarNowFields(), [qatarClockTick]);
-  const activeSlotsForRoster = useMemo(() => slots.slice(0, dailyCapacity), [slots, dailyCapacity]);
-  const lastSlotString = useMemo(() => {
-    const last = activeSlotsForRoster[activeSlotsForRoster.length - 1];
-    if (!last) return '06:00 PM';
-    return `${String(last.hour).padStart(2, '0')}:${String(last.minute).padStart(2, '0')} ${last.period}`;
-  }, [activeSlotsForRoster]);
+
+  // Helper: resolve the slots & capacity for any date without letting unsaved or new edits mutate already-released dates
+  const resolveSlotsForReleaseDate = useMemo(() => {
+    return (
+      type: 'today' | 'released' | 'scheduled',
+      dateStrDDMMYYYY: string
+    ): {
+      slots: AppointmentSlotSetting[];
+      capacity: number;
+      isLockedSnapshot: boolean;
+      differsFromNextRelease: boolean;
+    } => {
+      const nextTemplate = savedTemplateConfig;
+      const nextSig = snapshotSignature(nextTemplate.dailyCapacity, nextTemplate.slots);
+
+      if (type === 'today' || type === 'released') {
+        const snap = releasedSnapshots[dateStrDDMMYYYY];
+        if (snap && snap.slot_times) {
+          const cap = Math.max(1, Number(snap.daily_capacity || nextTemplate.dailyCapacity));
+          const parsed = parseSlotsFromTimes(snap.slot_times, cap, snap.slot_quantities);
+          const snapSig = snapshotSignature(cap, parsed);
+          return {
+            slots: parsed.slice(0, cap),
+            capacity: cap,
+            isLockedSnapshot: true,
+            differsFromNextRelease: snapSig !== nextSig,
+          };
+        }
+      }
+
+      return {
+        slots: nextTemplate.slots.slice(0, nextTemplate.dailyCapacity),
+        capacity: nextTemplate.dailyCapacity,
+        isLockedSnapshot: false,
+        differsFromNextRelease: false,
+      };
+    };
+  }, [releasedSnapshots, savedTemplateConfig]);
 
   const releaseDateButtons = useMemo(() => {
     const list: {
@@ -1256,27 +1427,37 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       statusText: string;
       hasCountdown: boolean;
       availableCount: number;
+      totalCapacity: number;
+      isLockedSnapshot: boolean;
+      differsFromNextRelease: boolean;
+      slotsForDate: AppointmentSlotSetting[];
+      lastSlotString: string;
       infoNote: string;
     }[] = [];
 
     // Current Qatar Time (UTC+3) using DST-safe UTC fields
     const qatarNow = qatarLive.utcShiftedDate;
 
-    // Convert release settings to Qatar 24h
-    let releaseH24 = releaseHour % 12;
-    if (releasePeriod === 'PM') releaseH24 += 12;
-    const releaseMin = releaseMinute;
+    // Convert release settings to Qatar 24h (use persisted RTDB settings so unsaved edits don't shift dates)
+    const effReleaseHour = Number(rtdbSettingsRef.current?.release_hour ?? releaseHour);
+    const effReleaseMin = Number(rtdbSettingsRef.current?.release_minute ?? releaseMinute);
+    const effReleasePeriod: 'AM' | 'PM' =
+      rtdbSettingsRef.current?.release_am_pm === 'AM' || rtdbSettingsRef.current?.release_am_pm === 'PM'
+        ? rtdbSettingsRef.current.release_am_pm
+        : releasePeriod;
+    const effReleaseInterval = Number(
+      rtdbSettingsRef.current?.release_interval_window_days ??
+        rtdbSettingsRef.current?.release_interval_window ??
+        releaseIntervalDays
+    );
+
+    let releaseH24 = effReleaseHour % 12;
+    if (effReleasePeriod === 'PM') releaseH24 += 12;
 
     // Has today's auto-release time already passed in Qatar?
     const isTodayReleasePassed =
       qatarLive.hour24 > releaseH24 ||
-      (qatarLive.hour24 === releaseH24 && qatarLive.minute >= releaseMin);
-
-    // Count how many slots today are still ahead of current Qatar Time
-    const todayOpenSlotsCount = activeSlotsForRoster.filter(
-      (s) => slotTo24HourMinutes(s) > qatarLive.totalMinutes
-    ).length;
-    const isTodayLastSlotPassed = todayOpenSlotsCount === 0;
+      (qatarLive.hour24 === releaseH24 && qatarLive.minute >= effReleaseMin);
 
     const todayDayName = qatarLive.weekday;
     const todayMonth = qatarLive.monthShort;
@@ -1284,7 +1465,19 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     const todayYear = qatarLive.year;
     const todayDateStr = `${String(todayDayNum).padStart(2, '0')}-${String(qatarLive.monthIdx + 1).padStart(2, '0')}-${todayYear}`;
 
-    // 1. TODAY'S DATE BUTTON — reflects remaining slots in real time based on Qatar clock
+    const todayResolved = resolveSlotsForReleaseDate('today', todayDateStr);
+    const todayLastSlotObj = todayResolved.slots[todayResolved.slots.length - 1];
+    const todayLastSlotString = todayLastSlotObj
+      ? `${String(todayLastSlotObj.hour).padStart(2, '0')}:${String(todayLastSlotObj.minute).padStart(2, '0')} ${todayLastSlotObj.period}`
+      : '06:00 PM';
+
+    // Count how many slots today are still ahead of current Qatar Time
+    const todayOpenSlotsCount = todayResolved.slots.filter(
+      (s) => slotTo24HourMinutes(s) > qatarLive.totalMinutes
+    ).length;
+    const isTodayLastSlotPassed = todayOpenSlotsCount === 0;
+
+    // 1. TODAY'S DATE BUTTON — locked to today's released snapshot
     list.push({
       key: 'today',
       date: new Date(qatarNow),
@@ -1297,13 +1490,18 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       statusText: isTodayLastSlotPassed ? 'No slots available' : `${todayOpenSlotsCount} Open Today`,
       hasCountdown: false,
       availableCount: todayOpenSlotsCount,
+      totalCapacity: todayResolved.capacity,
+      isLockedSnapshot: todayResolved.isLockedSnapshot,
+      differsFromNextRelease: todayResolved.differsFromNextRelease,
+      slotsForDate: todayResolved.slots,
+      lastSlotString: todayLastSlotString,
       infoNote: isTodayLastSlotPassed
-        ? `Last slot ${lastSlotString} passed • Booking closed for today`
+        ? `Last slot ${todayLastSlotString} passed • Booking closed for today`
         : `${todayOpenSlotsCount} upcoming slots open today (Qatar Time ${qatarLive.formattedClock})`,
     });
 
     // 2. DATES FOR WHICH SLOTS ARE RELEASED ALREADY
-    const releasedDaysCount = isTodayReleasePassed ? Math.max(1, releaseIntervalDays) : Math.max(0, releaseIntervalDays - 1);
+    const releasedDaysCount = isTodayReleasePassed ? Math.max(1, effReleaseInterval) : Math.max(0, effReleaseInterval - 1);
 
     for (let offset = 1; offset <= releasedDaysCount; offset++) {
       const d = new Date(qatarNow.getTime() + offset * 86400 * 1000);
@@ -1312,6 +1510,12 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       const dayNum = d.getUTCDate();
       const yr = d.getUTCFullYear();
       const dStr = `${String(dayNum).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${yr}`;
+
+      const relResolved = resolveSlotsForReleaseDate('released', dStr);
+      const relLastSlotObj = relResolved.slots[relResolved.slots.length - 1];
+      const relLastSlotString = relLastSlotObj
+        ? `${String(relLastSlotObj.hour).padStart(2, '0')}:${String(relLastSlotObj.minute).padStart(2, '0')} ${relLastSlotObj.period}`
+        : '06:00 PM';
 
       list.push({
         key: `released-${offset}`,
@@ -1324,15 +1528,20 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
         type: 'released',
         statusText: 'Slots Released',
         hasCountdown: false,
-        availableCount: dailyCapacity,
+        availableCount: relResolved.capacity,
+        totalCapacity: relResolved.capacity,
+        isLockedSnapshot: relResolved.isLockedSnapshot,
+        differsFromNextRelease: relResolved.differsFromNextRelease,
+        slotsForDate: relResolved.slots,
+        lastSlotString: relLastSlotString,
         infoNote: offset === 1
-          ? `Released today at ${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod}`
+          ? `Released today at ${String(effReleaseHour).padStart(2, '0')}:${String(effReleaseMin).padStart(2, '0')} ${effReleasePeriod}`
           : 'Slots released & active',
       });
     }
 
-    // 3. DATE FOR WHICH SLOTS ARE SCHEDULED TO RELEASE
-    const scheduledOffset = isTodayReleasePassed ? (Math.max(1, releaseIntervalDays) + 1) : Math.max(1, releaseIntervalDays);
+    // 3. DATE FOR WHICH SLOTS ARE SCHEDULED TO RELEASE (uses applied template for next release onward)
+    const scheduledOffset = isTodayReleasePassed ? (Math.max(1, effReleaseInterval) + 1) : Math.max(1, effReleaseInterval);
     const schedDate = new Date(qatarNow.getTime() + scheduledOffset * 86400 * 1000);
 
     const schedDayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][schedDate.getUTCDay()];
@@ -1340,6 +1549,15 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     const schedDayNum = schedDate.getUTCDate();
     const schedYear = schedDate.getUTCFullYear();
     const schedDateStr = `${String(schedDayNum).padStart(2, '0')}-${String(schedDate.getUTCMonth() + 1).padStart(2, '0')}-${schedYear}`;
+
+    const schedResolved = resolveSlotsForReleaseDate('scheduled', schedDateStr);
+    const schedLastSlotObj = schedResolved.slots[schedResolved.slots.length - 1];
+    const schedLastSlotString = schedLastSlotObj
+      ? `${String(schedLastSlotObj.hour).padStart(2, '0')}:${String(schedLastSlotObj.minute).padStart(2, '0')} ${schedLastSlotObj.period}`
+      : '06:00 PM';
+
+    const todaySig = snapshotSignature(todayResolved.capacity, todayResolved.slots);
+    const schedSig = snapshotSignature(schedResolved.capacity, schedResolved.slots);
 
     list.push({
       key: 'scheduled',
@@ -1352,14 +1570,19 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       type: 'scheduled',
       statusText: 'Scheduled Release',
       hasCountdown: true,
-      availableCount: dailyCapacity,
+      availableCount: schedResolved.capacity,
+      totalCapacity: schedResolved.capacity,
+      isLockedSnapshot: false,
+      differsFromNextRelease: todaySig !== schedSig,
+      slotsForDate: schedResolved.slots,
+      lastSlotString: schedLastSlotString,
       infoNote: isTodayReleasePassed
-        ? `Releases tomorrow at ${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod} (Qatar Time)`
-        : `Releases today at ${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod} (Qatar Time)`,
+        ? `Releases tomorrow at ${String(effReleaseHour).padStart(2, '0')}:${String(effReleaseMin).padStart(2, '0')} ${effReleasePeriod} (Qatar Time)`
+        : `Releases today at ${String(effReleaseHour).padStart(2, '0')}:${String(effReleaseMin).padStart(2, '0')} ${effReleasePeriod} (Qatar Time)`,
     });
 
     return list;
-  }, [releaseIntervalDays, releaseHour, releaseMinute, releasePeriod, dailyCapacity, qatarLive, activeSlotsForRoster, lastSlotString]);
+  }, [releaseIntervalDays, releaseHour, releaseMinute, releasePeriod, qatarLive, resolveSlotsForReleaseDate]);
 
   const activeReleaseDateObj = useMemo(() => {
     return releaseDateButtons.find((b) => b.key === selectedReleaseDateKey) || 
@@ -1785,7 +2008,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                   Daily Appointment Slots ({dailyCapacity} Total)
                 </h4>
                 <p className="text-xs text-neutral-500 mt-0.5">
-                  Sequential appointments configured per day based on daily limit capacity.
+                  Changes apply to the next scheduled release onward after clicking <strong className="text-neutral-700">Save &amp; Apply setting</strong>. Already-released dates stay unchanged.
                 </p>
               </div>
 
@@ -1965,27 +2188,17 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                         </div>
                       </div>
 
-                      {/* Saved Check or Save button if timing or quantity changed */}
+                      {/* Saved Check or Pending indicator redirecting to Save & Apply setting */}
                       <div className="text-center pt-1 border-t border-neutral-100 flex items-center justify-center min-h-[30px]">
                         {isSlotChanged ? (
                           <button
                             type="button"
-                            onClick={() => handleSaveSingleSlot(slot.id)}
-                            disabled={savingSlotId === slot.id}
-                            className="inline-flex items-center gap-1.5 px-4 py-1 rounded-lg text-xs font-bold text-white bg-[#1ea74d] hover:bg-[#188a3f] active:bg-[#157937] shadow-xs cursor-pointer transition-all active:scale-95 animate-in fade-in"
-                            title={`Save timing and quantity for Slot ${slot.id}`}
+                            onClick={scrollToSaveApply}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-lg text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300/80 shadow-2xs cursor-pointer transition-all active:scale-95 animate-in fade-in"
+                            title="Changes will apply to the next release onward after you click Save & Apply setting below"
                           >
-                            {savingSlotId === slot.id ? (
-                              <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                <span>Saving...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                                <span>Save</span>
-                              </>
-                            )}
+                            <span>Pending for next release &bull; Save &amp; Apply</span>
+                            <ArrowDown className="w-3.5 h-3.5 stroke-[2.5]" />
                           </button>
                         ) : (
                           <span className="text-[11px] font-semibold text-neutral-400 inline-flex items-center gap-1">
@@ -2059,27 +2272,37 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               </div>
 
               {/* Save & Apply setting Button (Replaces Settings Saved when settings are modified) */}
-              <div className="text-center py-2 min-h-11 flex items-center justify-center">
+              <div
+                ref={saveApplyRef}
+                className="text-center py-2 min-h-11 flex flex-col items-center justify-center gap-1.5"
+              >
                 {hasUnsavedChanges ? (
-                  <button
-                    type="button"
-                    onClick={handleSaveAndApplySettings}
-                    disabled={isSavingSettings}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-[#1ea74d] hover:bg-[#188a3f] active:bg-[#157937] shadow-md shadow-emerald-950/20 cursor-pointer transition-all active:scale-95 animate-in fade-in zoom-in-95 duration-150"
-                    title="Click to save and apply settings to Firebase and update countdown"
-                  >
-                    {isSavingSettings ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Saving &amp; Applying setting...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Check className="w-4 h-4 stroke-[3]" />
-                        <span>Save &amp; Apply setting</span>
-                      </>
-                    )}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSaveAndApplySettings}
+                      disabled={isSavingSettings}
+                      className={`inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-[#1ea74d] hover:bg-[#188a3f] active:bg-[#157937] shadow-md shadow-emerald-950/20 cursor-pointer transition-all active:scale-95 animate-in fade-in zoom-in-95 duration-150 ${
+                        highlightSaveApply ? 'ring-4 ring-amber-400/70 scale-105' : ''
+                      }`}
+                      title="Click to apply changes for the very next release onward without altering already-released slots"
+                    >
+                      {isSavingSettings ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Saving &amp; Applying setting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4 stroke-[3]" />
+                          <span>Save &amp; Apply setting</span>
+                        </>
+                      )}
+                    </button>
+                    <span className="text-[11px] font-medium text-amber-700">
+                      Applies to the next scheduled release onward &bull; Already-released slots remain locked
+                    </span>
+                  </>
                 ) : (
                   <span className="text-[11px] font-semibold text-neutral-400 inline-flex items-center gap-1">
                     <Check className="w-3.5 h-3.5 text-[#1ea74d]" />
@@ -2244,6 +2467,19 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                           </span>
                         </div>
                       </div>
+
+                      {/* Optional Reported Issues / Service Notes (shown only if written during booking) */}
+                      {item.issues && (
+                        <div className="pt-2 border-t border-neutral-100">
+                          <span className="text-[11px] text-neutral-400 font-medium flex items-center gap-1">
+                            <Wrench className="w-3 h-3 text-amber-600" />
+                            <span>Reported Issue</span>
+                          </span>
+                          <p className="mt-1 px-2.5 py-2 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs font-medium text-neutral-800 leading-relaxed whitespace-pre-wrap break-words">
+                            {item.issues}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -2320,7 +2556,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                       isSelected
                         ? 'border-[#1ea74d] bg-emerald-50/40 ring-2 ring-[#1ea74d]/30 shadow-xs'
-                        : 'border-neutral-200 bg-neutral-50/60 hover:bg-white hover:border-neutral-300 shadow-2xs'
+                        : 'border-neutral-200 bg-neutral-50/70 hover:bg-white hover:border-neutral-300 shadow-2xs'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -2373,7 +2609,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                             ? btn.availableCount === 0
                               ? 'Booking closed for today'
                               : `${btn.availableCount} slots open today`
-                            : `${dailyCapacity} slots published`}
+                            : `${btn.totalCapacity} slots published`}
                         </span>
                         <span className="text-[10px] font-semibold text-neutral-400">
                           {isSelected ? 'Active' : 'Click to view'}
@@ -2390,23 +2626,38 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
           <div className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between px-1 gap-2">
               <div>
-                <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
+                <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2 flex-wrap">
                   <span>Daily Slots for {activeReleaseDateObj.fullDateDisplay}</span>
                   <span className="text-xs font-medium text-neutral-400">
                     ({activeReleaseDateObj.type === 'today'
                       ? activeReleaseDateObj.availableCount === 0
                         ? '0 Available'
-                        : `${activeReleaseDateObj.availableCount} Open • ${dailyCapacity - activeReleaseDateObj.availableCount} Passed`
-                      : `${dailyCapacity} Slots Allocated`})
+                        : `${activeReleaseDateObj.availableCount} Open • ${Math.max(0, activeReleaseDateObj.totalCapacity - activeReleaseDateObj.availableCount)} Passed`
+                      : `${activeReleaseDateObj.totalCapacity} Slots Allocated`})
                   </span>
+                  {activeReleaseDateObj.type !== 'scheduled' && activeReleaseDateObj.differsFromNextRelease && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 border border-neutral-200 text-neutral-600 inline-flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>Locked Snapshot</span>
+                    </span>
+                  )}
+                  {activeReleaseDateObj.type === 'scheduled' && activeReleaseDateObj.differsFromNextRelease && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800">
+                      Updated for Next Release
+                    </span>
+                  )}
                 </h3>
                 <p className="text-xs text-neutral-500 mt-0.5">
                   {activeReleaseDateObj.type === 'today'
                     ? activeReleaseDateObj.availableCount === 0
                       ? 'No slots available for today. All slot timings have passed for today.'
+                      : activeReleaseDateObj.differsFromNextRelease
+                      ? `${activeReleaseDateObj.availableCount} remaining slots stay locked as originally released. New changes will apply on the next release.`
                       : `${activeReleaseDateObj.availableCount} remaining slots ahead of current Qatar Time (${qatarLive.formattedClock}) are still open today.`
                     : activeReleaseDateObj.type === 'scheduled'
-                    ? `Slots for this date will be published in ${formatCountdown(countdownSeconds)} at ${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod} (Qatar Time).`
+                    ? `Slots for this date will be published in ${formatCountdown(countdownSeconds)} at ${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod} (Qatar Time) with your latest saved settings.`
+                    : activeReleaseDateObj.differsFromNextRelease
+                    ? `Slots are locked as originally released for ${activeReleaseDateObj.fullDateDisplay}. New changes apply on the next release.`
                     : `Slots are published and active for booking on ${activeReleaseDateObj.fullDateDisplay}.`}
                 </p>
               </div>
@@ -2440,7 +2691,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {slots.slice(0, dailyCapacity).map((slot) => {
+              {activeReleaseDateObj.slotsForDate.map((slot) => {
                 const timeString = `${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')} ${slot.period}`;
                 const isSlotPassed =
                   activeReleaseDateObj.type === 'today' &&
@@ -2531,13 +2782,19 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                                 <span>Bike: <strong className="text-emerald-700">{bookedAppt.bikePlate}</strong></span>
                                 <span className="text-neutral-500">{bookedAppt.riderPhone}</span>
                               </div>
+                              {bookedAppt.issues && (
+                                <div className="pt-1 mt-1 border-t border-neutral-200/60 flex items-start gap-1.5 text-[11px] text-neutral-700">
+                                  <Wrench className="w-3 h-3 text-amber-600 shrink-0 mt-0.5" />
+                                  <span className="break-words">{bookedAppt.issues}</span>
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
                       ) : isSlotPassed ? (
                         <p className="text-xs text-neutral-400">
                           {activeReleaseDateObj.availableCount === 0
-                            ? `Slot timing has passed for today (last slot was ${lastSlotString}). Intake is closed.`
+                            ? `Slot timing has passed for today (last slot was ${activeReleaseDateObj.lastSlotString}). Intake is closed.`
                             : `Slot timing (${timeString}) has passed for today (Qatar Time is ${qatarLive.formattedClock}).`}
                         </p>
                       ) : activeReleaseDateObj.type === 'scheduled' ? (
