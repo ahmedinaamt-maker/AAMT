@@ -168,6 +168,14 @@ export async function saveFirebaseStaffMember(data: {
   });
 }
 
+/**
+ * Permanently delete a staff member from Realtime Database node "staff"
+ */
+export async function deleteFirebaseStaffMember(key: string): Promise<void> {
+  const staffMemberRef = ref(database, `staff/${key}`);
+  await remove(staffMemberRef);
+}
+
 export interface FirebaseShiftTimings {
   shift_a_timing: string; // e.g. "08:00 am - 06:00 pm"
   shift_b_timing: string; // e.g. "03:00 am - 01:00 am"

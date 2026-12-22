@@ -1670,108 +1670,134 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
         }
       `}</style>
 
-      {/* 1. Search Box, Year Buttons & Settings */}
-      <div className="w-full mb-5 pt-1">
-        <form onSubmit={handleSearch} className="w-full flex items-center gap-2 sm:gap-3">
-          {/* Green bordered container wrapping input, X clear button, and green Search button */}
-          <div className="flex-1 min-w-0 flex items-center bg-white border-2 border-[#1ea74d] rounded-2xl px-3 py-1 sm:py-1.5 shadow-2xs">
-            <input
-              type="text"
-              value={bikeQuery}
-              onChange={(e) => setBikeQuery(e.target.value)}
-              placeholder="12237 (or e.g. DXB 12345, 123/45)"
-              className="flex-1 min-w-0 bg-transparent text-sm sm:text-base font-semibold text-neutral-900 placeholder-neutral-400 focus:outline-none px-1 py-1"
-            />
-            {bikeQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setBikeQuery('');
-                  setSearchedBike(null);
-                  setCfHistory([]);
-                  setBikePhotos([]);
-                  setSelectedPhotoDate(null);
-                  setHasCompletedSearch(false);
-                  setLastLoadedSource(null);
-                  setCalcCurrentOdo('');
-                }}
-                className="p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer mr-1.5"
-                title="Clear"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-            <button
-              type="submit"
-              className="px-3.5 sm:px-4 py-2 bg-[#1ea74d] hover:bg-[#188a3f] active:scale-[0.98] text-white text-xs sm:text-sm font-bold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
-            >
-              <Search className="w-3.5 h-3.5 stroke-[2.4]" />
-              <span>Search</span>
-            </button>
+      {/* 1. Advance Auto Signature Green Header Dashboard (Matching All Other Modules) */}
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
+              <Search className="w-5 h-5 stroke-[2.2]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
+                  ADVANCE AUTO
+                </span>
+                <h2 className="text-xl font-bold text-white tracking-tight">Search Portal</h2>
+              </div>
+              <p className="text-xs text-emerald-100/90 mt-1">
+                Vehicle service history, oil change tracking, parts records, inspection photos, and visit logs
+              </p>
+            </div>
           </div>
 
           {/* Year Buttons (2025 / 2026) + Settings */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedYear(2025);
-                if (searchedBike) {
-                  queryCloudflareApi(searchedBike.bikeNo, 2025, activeTab);
-                }
-              }}
-              className={`px-3.5 sm:px-4 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                selectedYear === 2025
-                  ? 'bg-[#1ea74d] text-white shadow-2xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
-              }`}
-            >
-              2025
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedYear(2026);
-                if (searchedBike) {
-                  queryCloudflareApi(searchedBike.bikeNo, 2026, activeTab);
-                }
-              }}
-              className={`px-3.5 sm:px-4 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                selectedYear === 2026
-                  ? 'bg-[#1ea74d] text-white shadow-2xs'
-                  : 'text-neutral-600 hover:text-neutral-900'
-              }`}
-            >
-              2026
-            </button>
+          <div className="flex items-center gap-2.5 shrink-0 self-start lg:self-center">
+            <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedYear(2025);
+                  if (searchedBike) {
+                    queryCloudflareApi(searchedBike.bikeNo, 2025, activeTab);
+                  }
+                }}
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                  selectedYear === 2025
+                    ? 'bg-amber-400 text-neutral-950 shadow-md'
+                    : 'text-emerald-100 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                2025
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedYear(2026);
+                  if (searchedBike) {
+                    queryCloudflareApi(searchedBike.bikeNo, 2026, activeTab);
+                  }
+                }}
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                  selectedYear === 2026
+                    ? 'bg-amber-400 text-neutral-950 shadow-md'
+                    : 'text-emerald-100 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                2026
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setShowSettingsModal(true)}
-              className="p-2 text-[#1ea74d] hover:text-[#188a3f] hover:bg-emerald-50 rounded-xl transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-all cursor-pointer active:scale-95"
               title="Search Configuration & Thresholds"
+              aria-label="Search Configuration & Thresholds"
             >
-              <Settings className="w-5 h-5 stroke-[2.2]" />
+              <Settings className="w-4 h-4 stroke-[2.2]" />
             </button>
           </div>
-        </form>
+        </div>
 
-        {/* Real-time Plate / Bike Number Normalization */}
-        {bikeQuery.trim() && (() => {
-          const norm = normalizeBikeNumber(bikeQuery);
-          return (
-            <div className="flex items-center gap-2 mt-1.5 px-2 text-[11px] text-neutral-500 flex-wrap">
-              <span className="font-semibold text-neutral-400">Normalized Query:</span>
-              <span className="font-mono font-bold text-neutral-800 bg-neutral-100 px-1.5 py-0.5 rounded border border-neutral-200">
-                {norm.sanitized}
-              </span>
-              {norm.alphanumericOnly && norm.alphanumericOnly !== norm.sanitized && (
-                <span className="font-mono text-neutral-400">
-                  (alphanumeric: <strong className="text-neutral-700">{norm.alphanumericOnly}</strong>)
-                </span>
+        {/* Integrated Search Input Bar */}
+        <div className="pt-3 border-t border-emerald-400/30">
+          <form onSubmit={handleSearch} className="w-full flex items-center gap-2 sm:gap-3">
+            <div className="flex-1 min-w-0 flex items-center bg-white rounded-xl px-3.5 py-1.5 shadow-md shadow-emerald-950/15 border border-white/80">
+              <Search className="w-4 h-4 text-neutral-400 shrink-0 mr-2" />
+              <input
+                type="text"
+                value={bikeQuery}
+                onChange={(e) => setBikeQuery(e.target.value)}
+                placeholder="12237 (or e.g. DXB 12345, 123/45)"
+                className="flex-1 min-w-0 bg-transparent text-sm sm:text-base font-semibold text-neutral-900 placeholder-neutral-400 focus:outline-none py-1"
+              />
+              {bikeQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBikeQuery('');
+                    setSearchedBike(null);
+                    setCfHistory([]);
+                    setBikePhotos([]);
+                    setSelectedPhotoDate(null);
+                    setHasCompletedSearch(false);
+                    setLastLoadedSource(null);
+                    setCalcCurrentOdo('');
+                  }}
+                  className="p-1 text-neutral-400 hover:text-neutral-700 cursor-pointer mr-1.5"
+                  title="Clear"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               )}
+              <button
+                type="submit"
+                className="px-4 py-2 bg-[#1ea74d] hover:bg-[#188a3f] active:scale-[0.98] text-white text-xs sm:text-sm font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-xs"
+              >
+                <Search className="w-3.5 h-3.5 stroke-[2.4]" />
+                <span>Search</span>
+              </button>
             </div>
-          );
-        })()}
+          </form>
+
+          {/* Real-time Plate / Bike Number Normalization */}
+          {bikeQuery.trim() && (() => {
+            const norm = normalizeBikeNumber(bikeQuery);
+            return (
+              <div className="flex items-center gap-2 mt-2 px-1 text-[11px] text-emerald-50/95 flex-wrap">
+                <span className="font-semibold text-emerald-100/90">Normalized Query:</span>
+                <span className="font-mono font-bold text-white bg-emerald-950/50 px-2 py-0.5 rounded-md border border-white/20">
+                  {norm.sanitized}
+                </span>
+                {norm.alphanumericOnly && norm.alphanumericOnly !== norm.sanitized && (
+                  <span className="font-mono text-emerald-100/90">
+                    (alphanumeric: <strong className="text-white">{norm.alphanumericOnly}</strong>)
+                  </span>
+                )}
+              </div>
+            );
+          })()}
+        </div>
       </div>
 
       {/* 3. Service Type Buttons with Floating Water Filling Effect */}

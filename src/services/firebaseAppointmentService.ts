@@ -535,6 +535,7 @@ export interface FirebaseAppointmentSettings {
   release_slot_times?: string;
   release_time?: string;
   slot_times?: Record<string, string>;
+  slot_quantities?: Record<string, number>;
   status?: string;
   suppressed_release_date?: string;
   updated_at?: number;

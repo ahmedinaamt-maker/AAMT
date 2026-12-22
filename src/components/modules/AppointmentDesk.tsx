@@ -42,6 +42,12 @@ import {
   FirebaseAppointmentSettings,
   FirebaseAppointmentRecord,
 } from '../../services/firebaseAppointmentService';
+import {
+  GarageTimingsData,
+  loadCachedGarageTimings,
+  subscribeToGarageTimings,
+  computeOperatingHours,
+} from '../../services/firebaseGarageService';
 
 interface AppointmentDeskProps {
   user?: AuthUser | null;
@@ -59,31 +65,49 @@ export interface AppointmentSlotSetting {
   hour: number;
   minute: number;
   period: 'AM' | 'PM';
+  quantity: number;
+}
+
+const MIN_SLOT_QUANTITY = 1;
+const MAX_SLOT_QUANTITY = 20;
+
+function normalizeSlotQuantity(raw: unknown): number {
+  const n = Math.floor(Number(raw));
+  if (!Number.isFinite(n) || n < MIN_SLOT_QUANTITY) return 1;
+  return Math.min(MAX_SLOT_QUANTITY, n);
 }
 
 const DEFAULT_SLOTS: AppointmentSlotSetting[] = [
-  { id: 1, hour: 8, minute: 0, period: 'AM' },
-  { id: 2, hour: 9, minute: 0, period: 'AM' },
-  { id: 3, hour: 10, minute: 0, period: 'AM' },
-  { id: 4, hour: 11, minute: 0, period: 'AM' },
-  { id: 5, hour: 12, minute: 0, period: 'PM' },
-  { id: 6, hour: 1, minute: 0, period: 'PM' },
-  { id: 7, hour: 2, minute: 0, period: 'PM' },
-  { id: 8, hour: 3, minute: 0, period: 'PM' },
-  { id: 9, hour: 4, minute: 0, period: 'PM' },
-  { id: 10, hour: 5, minute: 0, period: 'PM' },
-  { id: 11, hour: 6, minute: 0, period: 'PM' },
+  { id: 1, hour: 8, minute: 0, period: 'AM', quantity: 1 },
+  { id: 2, hour: 9, minute: 0, period: 'AM', quantity: 1 },
+  { id: 3, hour: 10, minute: 0, period: 'AM', quantity: 1 },
+  { id: 4, hour: 11, minute: 0, period: 'AM', quantity: 1 },
+  { id: 5, hour: 12, minute: 0, period: 'PM', quantity: 1 },
+  { id: 6, hour: 1, minute: 0, period: 'PM', quantity: 1 },
+  { id: 7, hour: 2, minute: 0, period: 'PM', quantity: 1 },
+  { id: 8, hour: 3, minute: 0, period: 'PM', quantity: 1 },
+  { id: 9, hour: 4, minute: 0, period: 'PM', quantity: 1 },
+  { id: 10, hour: 5, minute: 0, period: 'PM', quantity: 1 },
+  { id: 11, hour: 6, minute: 0, period: 'PM', quantity: 1 },
 ];
 
-function parseSlotsFromTimes(slotTimes: Record<string, string> | undefined, capacity: number): AppointmentSlotSetting[] {
+function parseSlotsFromTimes(
+  slotTimes: Record<string, string> | undefined,
+  capacity: number,
+  slotQuantities?: Record<string, number>
+): AppointmentSlotSetting[] {
   if (!slotTimes) return DEFAULT_SLOTS.slice(0, Math.max(3, capacity));
 
+  const hasZeroIndexedSlots = Boolean(slotTimes['slot_0']);
   const result: AppointmentSlotSetting[] = [];
   const count = Math.max(3, capacity);
   for (let i = 1; i <= count; i++) {
     const key = `slot_${i - 1}`;
     const altKey = `slot_${i}`;
-    const timeStr = slotTimes[key] || slotTimes[altKey] || (i <= 12 ? `${String(i).padStart(2, '0')}:00 AM` : `${String(i - 12).padStart(2, '0')}:00 PM`);
+    const timeStr =
+      slotTimes[key] ||
+      (!hasZeroIndexedSlots ? slotTimes[altKey] : undefined) ||
+      (i <= 12 ? `${String(i).padStart(2, '0')}:00 AM` : `${String(i - 12).padStart(2, '0')}:00 PM`);
     
     let h = i <= 12 ? i : i - 12;
     let m = 0;
@@ -96,7 +120,20 @@ function parseSlotsFromTimes(slotTimes: Record<string, string> | undefined, capa
       p = match[3].toUpperCase() as 'AM' | 'PM';
     }
 
-    result.push({ id: i, hour: h, minute: m, period: p });
+    const rawQty =
+      slotQuantities?.[key] !== undefined
+        ? slotQuantities[key]
+        : !hasZeroIndexedSlots
+        ? slotQuantities?.[altKey]
+        : undefined;
+
+    result.push({
+      id: i,
+      hour: h,
+      minute: m,
+      period: p,
+      quantity: normalizeSlotQuantity(rawQty),
+    });
   }
 
   return result;
@@ -135,6 +172,111 @@ function slotTo24HourMinutes(slot: AppointmentSlotSetting): number {
   return h24 * 60 + slot.minute;
 }
 
+function parseTimeStringToMinutes24(timeStr: string): number | null {
+  if (!timeStr) return null;
+  const cleaned = timeStr.trim();
+  const match12 = cleaned.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (match12) {
+    let h = parseInt(match12[1], 10);
+    const m = parseInt(match12[2], 10);
+    const p = match12[3].toUpperCase();
+    if (h < 1 || h > 12 || m < 0 || m > 59) return null;
+    h = h % 12;
+    if (p === 'PM') h += 12;
+    return h * 60 + m;
+  }
+  const match24 = cleaned.match(/^(\d{1,2}):(\d{2})$/);
+  if (match24) {
+    const h = parseInt(match24[1], 10);
+    const m = parseInt(match24[2], 10);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+    return h * 60 + m;
+  }
+  return null;
+}
+
+function formatMinutesTo12Hour(totalMin: number): string {
+  const normalized = ((totalMin % 1440) + 1440) % 1440;
+  const h24 = Math.floor(normalized / 60);
+  const m = normalized % 60;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+interface SlotTimingWarningItem {
+  slotId: number;
+  timeStr: string;
+  status: 'outside_hours' | 'closing_soon';
+  minutesUntilClose: number;
+}
+
+interface PendingTimingConfirmation {
+  mode: 'single' | 'all';
+  slotId?: number;
+  warnings: SlotTimingWarningItem[];
+  openingLabel: string;
+  closingLabel: string;
+}
+
+function evaluateSlotOperatingHours(
+  slot: AppointmentSlotSetting,
+  timings: GarageTimingsData
+): {
+  status: 'ok' | 'closing_soon' | 'outside_hours';
+  openingLabel: string;
+  closingLabel: string;
+  timeStr: string;
+  minutesUntilClose: number;
+} {
+  const { openingTime, closingTime } = computeOperatingHours(
+    timings.shiftATiming,
+    timings.shiftBTiming
+  );
+  const openMin = parseTimeStringToMinutes24(openingTime) ?? 8 * 60;
+  const closeMin = parseTimeStringToMinutes24(closingTime) ?? 1 * 60;
+  const slotMin = slotTo24HourMinutes(slot);
+  const timeStr = `${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')} ${slot.period}`;
+  const openingLabel = formatMinutesTo12Hour(openMin);
+  const closingLabel = formatMinutesTo12Hour(closeMin);
+
+  if (openMin === closeMin) {
+    return { status: 'ok', openingLabel, closingLabel, timeStr, minutesUntilClose: 1440 };
+  }
+
+  const openSpanMinutes = (closeMin - openMin + 1440) % 1440;
+  const elapsedFromOpen = (slotMin - openMin + 1440) % 1440;
+  const minutesUntilClose = (closeMin - slotMin + 1440) % 1440;
+
+  if (elapsedFromOpen >= openSpanMinutes) {
+    return {
+      status: 'outside_hours',
+      openingLabel,
+      closingLabel,
+      timeStr,
+      minutesUntilClose,
+    };
+  }
+
+  if (minutesUntilClose > 0 && minutesUntilClose <= 120) {
+    return {
+      status: 'closing_soon',
+      openingLabel,
+      closingLabel,
+      timeStr,
+      minutesUntilClose,
+    };
+  }
+
+  return {
+    status: 'ok',
+    openingLabel,
+    closingLabel,
+    timeStr,
+    minutesUntilClose,
+  };
+}
+
 function serializeSettingsState(
   cooldown: number,
   capacity: number,
@@ -151,7 +293,9 @@ function serializeSettingsState(
     minute,
     period,
     interval,
-    slots: slotList.slice(0, capacity).map((s) => `${s.id}:${s.hour}:${s.minute}:${s.period}`),
+    slots: slotList
+      .slice(0, capacity)
+      .map((s) => `${s.id}:${s.hour}:${s.minute}:${s.period}:${normalizeSlotQuantity(s.quantity)}`),
   });
 }
 
@@ -252,6 +396,11 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState<string>('');
   const [savingSlotId, setSavingSlotId] = useState<number | null>(null);
+  const [garageTimings, setGarageTimings] = useState<GarageTimingsData>(() =>
+    loadCachedGarageTimings()
+  );
+  const [pendingTimingConfirm, setPendingTimingConfirm] =
+    useState<PendingTimingConfirmation | null>(null);
   const [savedSlotTimes, setSavedSlotTimes] = useState<Record<number, string>>(() => {
     const map: Record<number, string> = {};
     const saved = localStorage.getItem('aat_appointment_slots');
@@ -263,6 +412,21 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     }
     list.forEach((s) => {
       map[s.id] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+    });
+    return map;
+  });
+
+  const [savedSlotQuantities, setSavedSlotQuantities] = useState<Record<number, number>>(() => {
+    const map: Record<number, number> = {};
+    const saved = localStorage.getItem('aat_appointment_slots');
+    let list = DEFAULT_SLOTS;
+    if (saved) {
+      try {
+        list = JSON.parse(saved);
+      } catch {}
+    }
+    list.forEach((s) => {
+      map[s.id] = normalizeSlotQuantity(s.quantity);
     });
     return map;
   });
@@ -310,7 +474,13 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     const saved = localStorage.getItem('aat_appointment_slots');
     if (saved) {
       try {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.map((s) => ({
+            ...s,
+            quantity: normalizeSlotQuantity(s?.quantity),
+          }));
+        }
       } catch {
         // fallback
       }
@@ -357,19 +527,29 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
 
       let parsedSlots = DEFAULT_SLOTS;
       const initialSavedTimes: Record<number, string> = {};
+      const initialSavedQuantities: Record<number, number> = {};
       if (data.slot_times) {
-        parsedSlots = parseSlotsFromTimes(data.slot_times, cap);
+        parsedSlots = parseSlotsFromTimes(data.slot_times, cap, data.slot_quantities);
         setSlots(parsedSlots);
         localStorage.setItem('aat_appointment_slots', JSON.stringify(parsedSlots));
+        const hasZeroIndexedSlots = Boolean(data.slot_times['slot_0']);
         parsedSlots.forEach((s) => {
-          initialSavedTimes[s.id] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+          const existsInDb = hasZeroIndexedSlots
+            ? Boolean(data.slot_times![`slot_${s.id - 1}`])
+            : Boolean(data.slot_times![`slot_${s.id}`] || data.slot_times![`slot_${s.id - 1}`]);
+          if (existsInDb) {
+            initialSavedTimes[s.id] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+          }
+          initialSavedQuantities[s.id] = normalizeSlotQuantity(s.quantity);
         });
       } else {
         DEFAULT_SLOTS.forEach((s) => {
           initialSavedTimes[s.id] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+          initialSavedQuantities[s.id] = normalizeSlotQuantity(s.quantity);
         });
       }
       setSavedSlotTimes(initialSavedTimes);
+      setSavedSlotQuantities(initialSavedQuantities);
 
       // Sync countdown target
       if (data.countdown_target_ms && data.countdown_target_ms > Date.now()) {
@@ -385,6 +565,16 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       setSavedSnapshot(baseline);
     });
 
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  // Subscribe live to garage operating hours (configured in Side Menu)
+  useEffect(() => {
+    const unsubscribe = subscribeToGarageTimings((data) => {
+      setGarageTimings(data);
+    });
     return () => {
       unsubscribe();
     };
@@ -455,7 +645,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
           for (let i = currentSlots.length + 1; i <= next; i++) {
             const h = i <= 12 ? i : i - 12;
             const p = i < 12 ? 'AM' : 'PM';
-            newSlots.push({ id: i, hour: h, minute: 0, period: p });
+            newSlots.push({ id: i, hour: h, minute: 0, period: p, quantity: 1 });
           }
         } else if (next < currentSlots.length) {
           newSlots = newSlots.slice(0, next);
@@ -540,35 +730,79 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     });
   };
 
-  const handleSaveSingleSlot = async (slotId: number) => {
+  const updateSlotQuantity = (slotId: number, delta: number) => {
+    setSlots((prev) => {
+      const next = prev.map((s) => {
+        if (s.id === slotId) {
+          const current = normalizeSlotQuantity(s.quantity);
+          const updated = Math.max(MIN_SLOT_QUANTITY, Math.min(MAX_SLOT_QUANTITY, current + delta));
+          return { ...s, quantity: updated };
+        }
+        return s;
+      });
+      localStorage.setItem('aat_appointment_slots', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const executeSaveSingleSlot = async (slotId: number) => {
     setSavingSlotId(slotId);
     try {
       const targetSlot = slots.find((s) => s.id === slotId);
       if (!targetSlot) return;
 
       const newTimeStr = `${String(targetSlot.hour).padStart(2, '0')}:${String(targetSlot.minute).padStart(2, '0')} ${targetSlot.period}`;
+      const newQty = normalizeSlotQuantity(targetSlot.quantity);
 
-      // 1. Prepare slot_times object keeping all existing slots
+      // 1. Prepare slot_times and slot_quantities keeping all existing slots in the SAME node
       const currentSlotTimes: Record<string, string> = {
         ...(rtdbSettingsRef.current?.slot_times || {})
       };
+      const currentSlotQuantities: Record<string, number> = {
+        ...(rtdbSettingsRef.current?.slot_quantities || {})
+      };
       const key = `slot_${slotId - 1}`;
       currentSlotTimes[key] = newTimeStr;
+      currentSlotQuantities[key] = newQty;
 
-      // 2. Save slot_times to RTDB node settings/appointment_settings
-      await saveFirebaseAppointmentSettings({
+      // 2. Build payload; if saving a newly added slot beyond RTDB capacity, persist capacity too
+      // so the live RTDB listener does not slice the new slot off on echo.
+      const rtdbCap = Number(
+        rtdbSettingsRef.current?.daily_booking_capacity ??
+          rtdbSettingsRef.current?.appointments_per_day ??
+          0
+      );
+      const payload: Partial<FirebaseAppointmentSettings> = {
         slot_times: currentSlotTimes,
-      });
+        slot_quantities: currentSlotQuantities,
+      };
+      if (slotId > rtdbCap) {
+        const syncedCap = Math.max(dailyCapacity, slotId);
+        payload.daily_booking_capacity = syncedCap;
+        payload.appointments_per_day = syncedCap;
+      }
 
-      // 3. Update savedSlotTimes state
+      // 3. Save to RTDB node settings/appointment_settings
+      await saveFirebaseAppointmentSettings(payload);
+
+      // 4. Update savedSlotTimes & savedSlotQuantities state
       setSavedSlotTimes((prev) => ({
         ...prev,
         [slotId]: newTimeStr,
       }));
+      setSavedSlotQuantities((prev) => ({
+        ...prev,
+        [slotId]: newQty,
+      }));
 
-      // 4. Update rtdbSettingsRef
+      // 5. Update rtdbSettingsRef
       if (rtdbSettingsRef.current) {
         rtdbSettingsRef.current.slot_times = currentSlotTimes;
+        rtdbSettingsRef.current.slot_quantities = currentSlotQuantities;
+        if (payload.daily_booking_capacity) {
+          rtdbSettingsRef.current.daily_booking_capacity = payload.daily_booking_capacity;
+          rtdbSettingsRef.current.appointments_per_day = payload.appointments_per_day;
+        }
       }
     } catch (err) {
       console.error('Failed to save slot timing:', err);
@@ -577,7 +811,38 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     }
   };
 
-  const handleSaveAndApplySettings = async () => {
+  const handleSaveSingleSlot = (slotId: number) => {
+    const targetSlot = slots.find((s) => s.id === slotId);
+    if (!targetSlot) return;
+
+    const currentTimeStr = `${String(targetSlot.hour).padStart(2, '0')}:${String(targetSlot.minute).padStart(2, '0')} ${targetSlot.period}`;
+    const isTimeChanged = !savedSlotTimes[slotId] || savedSlotTimes[slotId] !== currentTimeStr;
+
+    if (isTimeChanged) {
+      const check = evaluateSlotOperatingHours(targetSlot, garageTimings);
+      if (check.status !== 'ok') {
+        setPendingTimingConfirm({
+          mode: 'single',
+          slotId,
+          openingLabel: check.openingLabel,
+          closingLabel: check.closingLabel,
+          warnings: [
+            {
+              slotId,
+              timeStr: check.timeStr,
+              status: check.status,
+              minutesUntilClose: check.minutesUntilClose,
+            },
+          ],
+        });
+        return;
+      }
+    }
+
+    void executeSaveSingleSlot(slotId);
+  };
+
+  const executeSaveAndApplySettings = async () => {
     setIsSavingSettings(true);
     try {
       // 1. Calculate new countdown target according to new setting (Qatar Time UTC+3)
@@ -601,10 +866,14 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
         })
       };
 
-      // Update all active slots up to daily capacity
+      // Update all active slots (time & quantity) up to daily capacity inside the SAME RTDB node
+      const currentSlotQuantities: Record<string, number> = {
+        ...(rtdbSettingsRef.current?.slot_quantities || {}),
+      };
       slots.slice(0, dailyCapacity).forEach((s, idx) => {
         const key = `slot_${idx}`;
         currentSlotTimes[key] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+        currentSlotQuantities[key] = normalizeSlotQuantity(s.quantity);
       });
 
       const releaseTimeStr = `${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod}`;
@@ -629,15 +898,19 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
         countdown_target_ms: target.targetMs,
         countdown_target_formatted: target.targetFormatted,
         slot_times: currentSlotTimes,
+        slot_quantities: currentSlotQuantities,
         status: disableAppointments ? 'DISABLED' : 'ACTIVE',
       });
 
-      // 4. Update all savedSlotTimes to reflect newly saved times
+      // 4. Update all savedSlotTimes and savedSlotQuantities to reflect newly saved values
       const updatedSavedTimes: Record<number, string> = {};
-      slots.forEach((s) => {
+      const updatedSavedQuantities: Record<number, number> = {};
+      slots.slice(0, dailyCapacity).forEach((s) => {
         updatedSavedTimes[s.id] = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')} ${s.period}`;
+        updatedSavedQuantities[s.id] = normalizeSlotQuantity(s.quantity);
       });
       setSavedSlotTimes(updatedSavedTimes);
+      setSavedSlotQuantities(updatedSavedQuantities);
 
       // 5. Mark clean state
       setSavedSnapshot(currentSerialized);
@@ -645,6 +918,55 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       console.error('Failed to save & apply settings:', err);
     } finally {
       setIsSavingSettings(false);
+    }
+  };
+
+  const handleSaveAndApplySettings = () => {
+    const activeSlots = slots.slice(0, dailyCapacity);
+    const warnings: SlotTimingWarningItem[] = [];
+    let openingLabel = '08:00 AM';
+    let closingLabel = '01:00 AM';
+
+    activeSlots.forEach((slot) => {
+      const currentTimeStr = `${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')} ${slot.period}`;
+      const isDirty = !savedSlotTimes[slot.id] || savedSlotTimes[slot.id] !== currentTimeStr;
+      if (!isDirty) return;
+
+      const check = evaluateSlotOperatingHours(slot, garageTimings);
+      openingLabel = check.openingLabel;
+      closingLabel = check.closingLabel;
+      if (check.status !== 'ok') {
+        warnings.push({
+          slotId: slot.id,
+          timeStr: check.timeStr,
+          status: check.status,
+          minutesUntilClose: check.minutesUntilClose,
+        });
+      }
+    });
+
+    if (warnings.length > 0) {
+      setPendingTimingConfirm({
+        mode: 'all',
+        openingLabel,
+        closingLabel,
+        warnings,
+      });
+      return;
+    }
+
+    void executeSaveAndApplySettings();
+  };
+
+  const handleConfirmPendingTimingSave = () => {
+    const pending = pendingTimingConfirm;
+    setPendingTimingConfirm(null);
+    if (!pending) return;
+
+    if (pending.mode === 'single' && pending.slotId !== undefined) {
+      void executeSaveSingleSlot(pending.slotId);
+    } else if (pending.mode === 'all') {
+      void executeSaveAndApplySettings();
     }
   };
 
@@ -1471,8 +1793,12 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               <div className="space-y-3 pt-1">
                 {slots.slice(0, dailyCapacity).map((slot) => {
                   const currentTimeStr = `${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')} ${slot.period}`;
-                  const savedTimeStr = savedSlotTimes[slot.id] || currentTimeStr;
-                  const isSlotChanged = currentTimeStr !== savedTimeStr;
+                  const savedTimeStr = savedSlotTimes[slot.id];
+                  const currentQty = normalizeSlotQuantity(slot.quantity);
+                  const savedQty = savedSlotQuantities[slot.id] ?? 1;
+                  const isTimeChanged = !savedTimeStr || currentTimeStr !== savedTimeStr;
+                  const isQtyChanged = currentQty !== savedQty;
+                  const isSlotChanged = isTimeChanged || isQtyChanged;
 
                   return (
                     <div
@@ -1482,19 +1808,32 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       }`}
                     >
                       {/* Slot Header */}
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="px-2.5 py-1 rounded-lg bg-neutral-100 border border-neutral-200 text-xs font-bold text-neutral-800">
                           Slot {slot.id}
                         </span>
 
                         <div className="flex items-center gap-1.5 text-xs">
-                          <span className="text-neutral-400 font-medium">Saved:</span>
-                          <span className="font-bold font-mono text-neutral-900">{savedTimeStr}</span>
+                          <span className="text-neutral-400 font-medium">
+                            {savedTimeStr ? 'Saved:' : 'Status:'}
+                          </span>
+                          <span
+                            className={`font-bold font-mono ${
+                              savedTimeStr ? 'text-neutral-900' : 'text-amber-600'
+                            }`}
+                          >
+                            {savedTimeStr || 'Not saved'}
+                          </span>
+                          {savedTimeStr && (
+                            <span className="text-[11px] font-bold font-mono px-1.5 py-0.5 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-700">
+                              Qty: {savedQty}
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      {/* Time Controls */}
-                      <div className="flex items-center justify-center gap-4 sm:gap-6 py-1">
+                      {/* Time & Quantity Controls */}
+                      <div className="flex items-center justify-center gap-3 sm:gap-5 py-1 flex-wrap">
                         {/* Hour */}
                         <div className="flex flex-col items-center gap-1">
                           <span className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest">
@@ -1580,9 +1919,53 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                             </button>
                           </div>
                         </div>
+
+                        {/* Divider */}
+                        <div className="hidden sm:block w-px h-9 bg-neutral-200 mt-3" />
+
+                        {/* Quantity (Max riders allowed for this slot) */}
+                        <div className="flex flex-col items-center gap-1">
+                          <span className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest">
+                            QTY
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => updateSlotQuantity(slot.id, -1)}
+                              disabled={currentQty <= MIN_SLOT_QUANTITY}
+                              title="Decrease allowed bookings for this slot"
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm transition-colors ${
+                                currentQty <= MIN_SLOT_QUANTITY
+                                  ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
+                                  : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer active:scale-95'
+                              }`}
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span
+                              className="text-lg font-black font-mono text-neutral-900 min-w-6 text-center"
+                              title={`Up to ${currentQty} ${currentQty === 1 ? 'rider' : 'riders'} can book this slot`}
+                            >
+                              {currentQty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateSlotQuantity(slot.id, 1)}
+                              disabled={currentQty >= MAX_SLOT_QUANTITY}
+                              title="Increase allowed bookings for this slot"
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm transition-colors ${
+                                currentQty >= MAX_SLOT_QUANTITY
+                                  ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
+                                  : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer active:scale-95'
+                              }`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
 
-                      {/* Saved Check or Save button if timing changed */}
+                      {/* Saved Check or Save button if timing or quantity changed */}
                       <div className="text-center pt-1 border-t border-neutral-100 flex items-center justify-center min-h-[30px]">
                         {isSlotChanged ? (
                           <button
@@ -1590,7 +1973,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                             onClick={() => handleSaveSingleSlot(slot.id)}
                             disabled={savingSlotId === slot.id}
                             className="inline-flex items-center gap-1.5 px-4 py-1 rounded-lg text-xs font-bold text-white bg-[#1ea74d] hover:bg-[#188a3f] active:bg-[#157937] shadow-xs cursor-pointer transition-all active:scale-95 animate-in fade-in"
-                            title={`Save new timing for Slot ${slot.id}`}
+                            title={`Save timing and quantity for Slot ${slot.id}`}
                           >
                             {savingSlotId === slot.id ? (
                               <>
@@ -2063,8 +2446,9 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                   activeReleaseDateObj.type === 'today' &&
                   slotTo24HourMinutes(slot) <= qatarLive.totalMinutes;
                 
-                // Check if any confirmed appointment is booked at this time slot on this selected date
-                const bookedAppt = firebaseAppointments.find((appt) => {
+                // Check all confirmed appointments booked at this time slot on this selected date
+                const slotQty = normalizeSlotQuantity(slot.quantity);
+                const bookedAppts = firebaseAppointments.filter((appt) => {
                   const matchesDate = appt.dateFormatted === activeReleaseDateObj.dateStrDDMMYYYY || 
                     (appt.fullTimeDisplay && appt.fullTimeDisplay.includes(activeReleaseDateObj.dateStrDDMMYYYY));
                   
@@ -2074,6 +2458,9 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                   
                   return matchesDate && matchesTime;
                 });
+                const bookedCount = bookedAppts.length;
+                const remainingQty = Math.max(0, slotQty - bookedCount);
+                const isSlotFull = bookedCount >= slotQty;
 
                 return (
                   <div
@@ -2087,14 +2474,23 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     }`}
                   >
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-700 text-xs font-bold font-mono">
-                          Slot #{slot.id}
-                        </span>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-700 text-xs font-bold font-mono">
+                            Slot #{slot.id}
+                          </span>
+                          <span className="px-2 py-1 rounded-lg bg-neutral-100 border border-neutral-200 text-neutral-600 text-[10px] font-bold font-mono">
+                            Qty: {slotQty}
+                          </span>
+                        </div>
 
-                        {bookedAppt ? (
+                        {isSlotFull ? (
                           <span className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 text-[11px] font-bold border border-purple-200/80">
-                            Booked • Appt #{bookedAppt.appointmentNumber}
+                            Full ({bookedCount}/{slotQty})
+                          </span>
+                        ) : bookedCount > 0 ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1ea74d] text-[11px] font-bold border border-emerald-200/80">
+                            {bookedCount}/{slotQty} Booked • {remainingQty} Left
                           </span>
                         ) : isSlotPassed ? (
                           <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-500 text-[11px] font-bold border border-neutral-200">
@@ -2123,16 +2519,20 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                         </span>
                       </div>
 
-                      {bookedAppt ? (
-                        <div className="bg-neutral-50 rounded-xl p-2.5 text-xs space-y-1 border border-neutral-200/60">
-                          <div className="flex items-center justify-between text-neutral-600 font-medium">
-                            <span>Rider: <strong className="text-neutral-900">{bookedAppt.riderName || 'Assigned'}</strong></span>
-                            <span className="font-mono text-neutral-500">ID: {bookedAppt.riderId}</span>
-                          </div>
-                          <div className="flex items-center justify-between text-neutral-600 font-medium">
-                            <span>Bike: <strong className="text-emerald-700">{bookedAppt.bikePlate}</strong></span>
-                            <span className="text-neutral-500">{bookedAppt.riderPhone}</span>
-                          </div>
+                      {bookedAppts.length > 0 ? (
+                        <div className="space-y-1.5">
+                          {bookedAppts.map((bookedAppt) => (
+                            <div key={bookedAppt.id} className="bg-neutral-50 rounded-xl p-2.5 text-xs space-y-1 border border-neutral-200/60">
+                              <div className="flex items-center justify-between text-neutral-600 font-medium">
+                                <span>Rider: <strong className="text-neutral-900">{bookedAppt.riderName || 'Assigned'}</strong></span>
+                                <span className="font-mono text-neutral-500">Appt #{bookedAppt.appointmentNumber}</span>
+                              </div>
+                              <div className="flex items-center justify-between text-neutral-600 font-medium">
+                                <span>Bike: <strong className="text-emerald-700">{bookedAppt.bikePlate}</strong></span>
+                                <span className="text-neutral-500">{bookedAppt.riderPhone}</span>
+                              </div>
+                            </div>
+                          ))}
                         </div>
                       ) : isSlotPassed ? (
                         <p className="text-xs text-neutral-400">
@@ -2142,20 +2542,20 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                         </p>
                       ) : activeReleaseDateObj.type === 'scheduled' ? (
                         <p className="text-xs text-neutral-500">
-                          Scheduled to be released in {formatCountdown(countdownSeconds)} for mobile rider booking.
+                          Scheduled to be released in {formatCountdown(countdownSeconds)} ({slotQty} {slotQty === 1 ? 'spot' : 'spots'}).
                         </p>
                       ) : (
                         <p className="text-xs text-neutral-500">
-                          Slot is published and open for rider booking via mobile app or manual reservation.
+                          Slot is published and open for up to {slotQty} {slotQty === 1 ? 'rider' : 'riders'}.
                         </p>
                       )}
                     </div>
 
                     <div className="pt-2 border-t border-neutral-100 flex items-center justify-end">
 
-                      {bookedAppt ? (
+                      {isSlotFull ? (
                         <span className="text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
-                          Confirmed Booking
+                          Slot Full ({bookedCount}/{slotQty})
                         </span>
                       ) : isSlotPassed ? (
                         <span className="text-[11px] font-semibold text-neutral-400 bg-neutral-100 px-2 py-0.5 rounded-md">
@@ -2163,11 +2563,11 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                         </span>
                       ) : activeReleaseDateObj.type === 'scheduled' ? (
                         <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
-                          Scheduled Release
+                          Scheduled ({slotQty} {slotQty === 1 ? 'spot' : 'spots'})
                         </span>
                       ) : (
                         <span className="text-[11px] font-bold text-[#1ea74d] bg-emerald-50 px-2 py-0.5 rounded-md">
-                          Open Slot
+                          {remainingQty} of {slotQty} Available
                         </span>
                       )}
                     </div>
@@ -2590,6 +2990,112 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
           </div>
         </div>
       )}
+
+      {/* Garage Operational Hours Confirmation Modal */}
+      {pendingTimingConfirm && (() => {
+        const hasOutsideHours = pendingTimingConfirm.warnings.some(
+          (w) => w.status === 'outside_hours'
+        );
+        const isSingle = pendingTimingConfirm.warnings.length === 1;
+        const single = pendingTimingConfirm.warnings[0];
+
+        return (
+          <div className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white border border-neutral-200 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    hasOutsideHours
+                      ? 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
+                      : 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
+                  }`}
+                >
+                  <AlertTriangle className="w-5 h-5 stroke-[2.2]" />
+                </div>
+                <div className="space-y-1 flex-1 min-w-0">
+                  <h3 className="text-base font-bold text-neutral-900 leading-snug">
+                    {hasOutsideHours ? 'Outside Operational Hours' : 'Closing Time Is Near'}
+                  </h3>
+                  <p className="text-xs text-neutral-500">
+                    Garage hours: <span className="font-semibold font-mono text-neutral-900">{pendingTimingConfirm.openingLabel} – {pendingTimingConfirm.closingLabel}</span>
+                  </p>
+                </div>
+              </div>
+
+              {isSingle ? (
+                <div
+                  className={`rounded-xl p-3.5 text-xs leading-relaxed border ${
+                    single.status === 'outside_hours'
+                      ? 'bg-rose-500/10 border-rose-500/30 text-neutral-800'
+                      : 'bg-amber-500/10 border-amber-500/30 text-neutral-800'
+                  }`}
+                >
+                  {single.status === 'outside_hours' ? (
+                    <p>
+                      <strong className="font-bold">Slot {single.slotId}</strong> ({single.timeStr}) is{' '}
+                      <strong className="text-rose-500">outside the garage operational hours</strong>{' '}
+                      ({pendingTimingConfirm.closingLabel} to {pendingTimingConfirm.openingLabel}).
+                    </p>
+                  ) : (
+                    <p>
+                      <strong className="font-bold">Slot {single.slotId}</strong> ({single.timeStr}) is{' '}
+                      <strong className="text-amber-500">near closing time</strong> (within 2 hours of{' '}
+                      {pendingTimingConfirm.closingLabel}).
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 space-y-2 max-h-44 overflow-y-auto">
+                  {pendingTimingConfirm.warnings.map((w) => (
+                    <div
+                      key={w.slotId}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-bold text-neutral-900">
+                        Slot {w.slotId} <span className="font-mono text-neutral-500">({w.timeStr})</span>
+                      </span>
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                          w.status === 'outside_hours'
+                            ? 'bg-rose-500/15 text-rose-500'
+                            : 'bg-amber-500/15 text-amber-500'
+                        }`}
+                      >
+                        {w.status === 'outside_hours' ? 'Outside hours' : 'Closing time near'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <p className="text-xs font-semibold text-neutral-700">
+                Are you sure you want to do this?
+              </p>
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPendingTimingConfirm(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 cursor-pointer transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPendingTimingSave}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all active:scale-95 shadow-xs ${
+                    hasOutsideHours
+                      ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                      : 'bg-amber-500 hover:bg-amber-400 text-neutral-950'
+                  }`}
+                >
+                  Yes, Save Anyway
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

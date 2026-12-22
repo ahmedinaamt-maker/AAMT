@@ -13,7 +13,9 @@ import {
   AlertCircle,
   Sliders,
   Wrench,
-  ChevronDown
+  ChevronDown,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 import { StaffMember } from '../../types';
 import { 
@@ -24,6 +26,7 @@ import {
   updateFirebaseStaffShift, 
   updateFirebaseStaffWeeklyOff,
   saveFirebaseStaffMember,
+  deleteFirebaseStaffMember,
   subscribeToFirebaseShiftTimings,
   fetchFirebaseShiftTimings,
   saveFirebaseShiftTimings
@@ -60,6 +63,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [savingWeeklyOffKey, setSavingWeeklyOffKey] = useState<string | null>(null);
+  const [staffToDelete, setStaffToDelete] = useState<FirebaseStaffItem | null>(null);
+  const [deletingStaffKey, setDeletingStaffKey] = useState<string | null>(null);
 
   // Shift Timings & Rider Notes state (linked to RTDB node: shift_timings)
   const [shiftTimings, setShiftTimings] = useState<FirebaseShiftTimings>({
@@ -267,6 +272,28 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
     }
   };
 
+  // Permanently delete a staff member from RTDB
+  const handleConfirmDeleteStaff = async () => {
+    if (!staffToDelete) return;
+    const member = staffToDelete;
+    setDeletingStaffKey(member.key);
+
+    try {
+      await deleteFirebaseStaffMember(member.key);
+      setStaffData((prev) => prev.filter((item) => item.key !== member.key));
+      setStaffToDelete(null);
+      setActionNotice(`Permanently deleted ${member.cleanName} from staff roster`);
+      setTimeout(() => setActionNotice(null), 3500);
+    } catch (err) {
+      console.error('Failed to delete staff member from RTDB:', err);
+      setError('Failed to delete staff member. Please try again.');
+      setStaffToDelete(null);
+      loadStaffManual();
+    } finally {
+      setDeletingStaffKey(null);
+    }
+  };
+
   // Overall Directory filter
   const filteredDirectory = useMemo(() => {
     return staffData.filter((item) => {
@@ -298,7 +325,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
     <div
       key={member.key}
       className={`bg-white border border-neutral-200 ${
-        member.team === 'Team A' ? 'hover:border-emerald-300' : 'hover:border-blue-300'
+        member.team === 'Team A' ? 'hover:border-[#cbbdb0]' : 'hover:border-[#a9bdd4]'
       } rounded-2xl p-4 shadow-2xs transition-all hover:shadow-xs space-y-3 flex flex-col justify-between`}
     >
       <div className="space-y-2.5">
@@ -307,8 +334,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 ${
                 member.team === 'Team A'
-                  ? 'bg-emerald-50 border border-emerald-200 text-[#1ea74d]'
-                  : 'bg-blue-50 border border-blue-200 text-blue-700'
+                  ? 'bg-[#f4f1ee] border border-[#ddd4cb] text-[#5c4d3e]'
+                  : 'bg-[#eef3f8] border border-[#ccdae8] text-[#355070]'
               }`}
             >
               <Wrench className="w-4 h-4" />
@@ -322,8 +349,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
           <span
             className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
               member.team === 'Team A'
-                ? 'bg-emerald-100 text-[#1ea74d]'
-                : 'bg-blue-100 text-blue-700'
+                ? 'bg-[#efeae4] text-[#5c4d3e]'
+                : 'bg-[#e6eef6] text-[#355070]'
             }`}
           >
             {member.team}
@@ -352,8 +379,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                 className={`appearance-none pr-6 pl-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer focus:outline-none ${
                   member.weeklyOff && member.weeklyOff !== 'None'
                     ? member.team === 'Team A'
-                      ? 'bg-emerald-50 border-emerald-200 text-[#147a37] hover:border-emerald-300 focus:border-[#1ea74d]'
-                      : 'bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-300 focus:border-blue-600'
+                      ? 'bg-[#f4f1ee] border-[#d6cbc0] text-[#4f4236] hover:border-[#bfb1a3] focus:border-[#6b5b4b]'
+                      : 'bg-[#eef3f8] border-[#c2d2e3] text-[#2e4766] hover:border-[#a3bad1] focus:border-[#3d5a80]'
                     : 'bg-white border-neutral-200 text-neutral-800 hover:border-neutral-300 focus:border-[#1ea74d]'
                 } ${savingWeeklyOffKey === member.key ? 'opacity-60 cursor-wait' : ''}`}
               >
@@ -373,16 +400,28 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
         </div>
       </div>
 
-      <div className="pt-2 border-t border-neutral-100 flex items-center justify-between">
-        <span className="text-[11px] font-semibold text-neutral-400">Status: On Duty</span>
+      <div className="pt-2 border-t border-neutral-100 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setStaffToDelete(member)}
+            disabled={deletingStaffKey === member.key}
+            className="text-xs font-bold inline-flex items-center gap-1 px-2 py-1 -ml-1 rounded-lg text-rose-600 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
+            title={`Permanently delete ${member.cleanName}`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Delete</span>
+          </button>
+          <span className="text-[11px] font-semibold text-neutral-400">On Duty</span>
+        </div>
 
         <button
           type="button"
           onClick={() => handleToggleTeam(member)}
           className={`text-xs font-bold inline-flex items-center gap-1 cursor-pointer ${
             member.team === 'Team A'
-              ? 'text-[#1ea74d] hover:text-[#188a3f]'
-              : 'text-blue-600 hover:text-blue-700'
+              ? 'text-[#5c4d3e] hover:text-[#3f342a]'
+              : 'text-[#355070] hover:text-[#243850]'
           }`}
         >
           <ArrowRightLeft className="w-3 h-3" />
@@ -467,70 +506,70 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Team A Hero Banner */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#1ea74d] via-[#178d3f] to-[#0f682d] border border-emerald-300/40 rounded-2xl p-5 sm:p-6 shadow-lg shadow-emerald-950/15 text-white flex items-center justify-between gap-4">
-          <div className="pointer-events-none absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/10 blur-xs" />
-          <div className="pointer-events-none absolute right-20 -bottom-12 w-28 h-28 rounded-full border border-white/15" />
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#5c5249] via-[#4a423b] to-[#3a332d] border border-[#73675c]/40 rounded-2xl p-5 sm:p-6 shadow-md shadow-stone-950/15 text-white flex items-center justify-between gap-4">
+          <div className="pointer-events-none absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/6 blur-xs" />
+          <div className="pointer-events-none absolute right-20 -bottom-12 w-28 h-28 rounded-full border border-white/10" />
 
           <div className="relative space-y-2">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white text-[#147a37] shadow-xs">
+              <span className="px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white/95 text-[#4a423b] shadow-xs">
                 TEAM A
               </span>
-              <span className="text-sm font-bold text-white/95 tracking-tight">Shift A Schedule</span>
+              <span className="text-sm font-bold text-white/90 tracking-tight">Shift A Schedule</span>
             </div>
 
-            <div className="inline-flex items-center gap-2 bg-emerald-950/45 border border-white/20 px-3 py-1.5 rounded-xl">
-              <Clock className="w-4 h-4 text-amber-300 shrink-0" />
-              <span className="text-sm font-black font-mono text-white tracking-tight">
+            <div className="inline-flex items-center gap-2 bg-black/25 border border-white/15 px-3 py-1.5 rounded-xl">
+              <Clock className="w-4 h-4 text-amber-300/90 shrink-0" />
+              <span className="text-sm font-black font-mono text-white/95 tracking-tight">
                 {shiftTimings.shift_a_timing || '08:00 am - 06:00 pm'}
               </span>
             </div>
 
-            <p className="text-xs text-emerald-50/90 font-medium">
+            <p className="text-xs text-stone-200/85 font-medium">
               Morning Workshop Intake &amp; Bay Maintenance
             </p>
           </div>
 
-          <div className="relative shrink-0 bg-white/15 backdrop-blur-xs border border-white/25 rounded-2xl px-4 py-3 text-center min-w-[92px] shadow-inner">
+          <div className="relative shrink-0 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl px-4 py-3 text-center min-w-[92px] shadow-inner">
             <span className="text-3xl font-black font-mono text-white leading-none block">
               {teamAStaff.length}
             </span>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-100 block mt-1.5">
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-stone-200/85 block mt-1.5">
               MEMBERS
             </span>
           </div>
         </div>
 
         {/* Team B Hero Banner */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 border border-blue-300/40 rounded-2xl p-5 sm:p-6 shadow-lg shadow-blue-950/15 text-white flex items-center justify-between gap-4">
-          <div className="pointer-events-none absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/10 blur-xs" />
-          <div className="pointer-events-none absolute right-20 -bottom-12 w-28 h-28 rounded-full border border-white/15" />
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#3d5a80] via-[#334c6e] to-[#283c57] border border-[#5b7ba3]/40 rounded-2xl p-5 sm:p-6 shadow-md shadow-slate-950/15 text-white flex items-center justify-between gap-4">
+          <div className="pointer-events-none absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/6 blur-xs" />
+          <div className="pointer-events-none absolute right-20 -bottom-12 w-28 h-28 rounded-full border border-white/10" />
 
           <div className="relative space-y-2">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white text-blue-700 shadow-xs">
+              <span className="px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white/95 text-[#2c4460] shadow-xs">
                 TEAM B
               </span>
-              <span className="text-sm font-bold text-white/95 tracking-tight">Shift B Schedule</span>
+              <span className="text-sm font-bold text-white/90 tracking-tight">Shift B Schedule</span>
             </div>
 
-            <div className="inline-flex items-center gap-2 bg-blue-950/45 border border-white/20 px-3 py-1.5 rounded-xl">
-              <Clock className="w-4 h-4 text-amber-300 shrink-0" />
-              <span className="text-sm font-black font-mono text-white tracking-tight">
+            <div className="inline-flex items-center gap-2 bg-black/25 border border-white/15 px-3 py-1.5 rounded-xl">
+              <Clock className="w-4 h-4 text-sky-200/90 shrink-0" />
+              <span className="text-sm font-black font-mono text-white/95 tracking-tight">
                 {shiftTimings.shift_b_timing || '03:00 am - 01:00 am'}
               </span>
             </div>
 
-            <p className="text-xs text-blue-50/90 font-medium">
+            <p className="text-xs text-slate-200/85 font-medium">
               Evening Quick Turnaround &amp; Bay Operations
             </p>
           </div>
 
-          <div className="relative shrink-0 bg-white/15 backdrop-blur-xs border border-white/25 rounded-2xl px-4 py-3 text-center min-w-[92px] shadow-inner">
+          <div className="relative shrink-0 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl px-4 py-3 text-center min-w-[92px] shadow-inner">
             <span className="text-3xl font-black font-mono text-white leading-none block">
               {teamBStaff.length}
             </span>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-blue-100 block mt-1.5">
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-200/85 block mt-1.5">
               MEMBERS
             </span>
           </div>
@@ -595,14 +634,14 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
               {/* Half 1: Team A */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#f4f1ee] border border-[#ddd4cb]">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#1ea74d]" />
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#1ea74d]">
+                    <span className="w-2 h-2 rounded-full bg-[#5c5249]" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#4a423b]">
                       Team A Roster
                     </span>
                   </div>
-                  <span className="text-xs font-bold text-emerald-800 font-mono">
+                  <span className="text-xs font-bold text-[#5c5249] font-mono">
                     {teamAStaff.length} {teamAStaff.length === 1 ? 'Member' : 'Members'}
                   </span>
                 </div>
@@ -621,14 +660,14 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
 
               {/* Half 2: Team B */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200/70">
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#eef3f8] border border-[#ccdae8]">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-blue-600" />
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-blue-700">
+                    <span className="w-2 h-2 rounded-full bg-[#3d5a80]" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#2c4460]">
                       Team B Roster
                     </span>
                   </div>
-                  <span className="text-xs font-bold text-blue-800 font-mono">
+                  <span className="text-xs font-bold text-[#355070] font-mono">
                     {teamBStaff.length} {teamBStaff.length === 1 ? 'Member' : 'Members'}
                   </span>
                 </div>
@@ -805,10 +844,10 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
             <form onSubmit={handleSaveShiftTimings} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Team A Timing Field */}
-                <div className="space-y-2 bg-emerald-50/30 p-4 rounded-2xl border border-emerald-200/70">
+                <div className="space-y-2 bg-[#f4f1ee]/70 p-4 rounded-2xl border border-[#ddd4cb]">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-neutral-800 flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#1ea74d]" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#5c5249]" />
                       <span>Team A Shift Timing</span>
                     </label>
                   </div>
@@ -818,7 +857,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                     value={editShiftATiming}
                     onChange={(e) => setEditShiftATiming(e.target.value)}
                     placeholder="e.g. 08:00 am - 06:00 pm"
-                    className="w-full px-3.5 py-2.5 bg-white border border-neutral-200 rounded-xl text-xs font-mono font-bold text-neutral-900 focus:outline-none focus:border-[#1ea74d] shadow-2xs"
+                    className="w-full px-3.5 py-2.5 bg-white border border-neutral-200 rounded-xl text-xs font-mono font-bold text-neutral-900 focus:outline-none focus:border-[#5c5249] shadow-2xs"
                   />
 
                   <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
@@ -828,7 +867,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                         key={preset}
                         type="button"
                         onClick={() => setEditShiftATiming(preset)}
-                        className="text-[10px] bg-white hover:bg-emerald-50 px-2 py-0.5 rounded-md border border-neutral-200 text-neutral-700 font-mono hover:text-[#1ea74d] cursor-pointer transition-colors"
+                        className="text-[10px] bg-white hover:bg-[#efeae4] px-2 py-0.5 rounded-md border border-neutral-200 text-neutral-700 font-mono hover:text-[#4a423b] cursor-pointer transition-colors"
                       >
                         {preset}
                       </button>
@@ -837,10 +876,10 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                 </div>
 
                 {/* Team B Timing Field */}
-                <div className="space-y-2 bg-blue-50/30 p-4 rounded-2xl border border-blue-200/70">
+                <div className="space-y-2 bg-[#eef3f8]/70 p-4 rounded-2xl border border-[#ccdae8]">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-neutral-800 flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#3d5a80]" />
                       <span>Team B Shift Timing</span>
                     </label>
                   </div>
@@ -850,7 +889,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                     value={editShiftBTiming}
                     onChange={(e) => setEditShiftBTiming(e.target.value)}
                     placeholder="e.g. 03:00 am - 01:00 am"
-                    className="w-full px-3.5 py-2.5 bg-white border border-neutral-200 rounded-xl text-xs font-mono font-bold text-neutral-900 focus:outline-none focus:border-blue-600 shadow-2xs"
+                    className="w-full px-3.5 py-2.5 bg-white border border-neutral-200 rounded-xl text-xs font-mono font-bold text-neutral-900 focus:outline-none focus:border-[#3d5a80] shadow-2xs"
                   />
 
                   <div className="flex items-center gap-1.5 pt-0.5 flex-wrap">
@@ -860,7 +899,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                         key={preset}
                         type="button"
                         onClick={() => setEditShiftBTiming(preset)}
-                        className="text-[10px] bg-white hover:bg-blue-50 px-2 py-0.5 rounded-md border border-neutral-200 text-neutral-700 font-mono hover:text-blue-700 cursor-pointer transition-colors"
+                        className="text-[10px] bg-white hover:bg-[#e6eef6] px-2 py-0.5 rounded-md border border-neutral-200 text-neutral-700 font-mono hover:text-[#2c4460] cursor-pointer transition-colors"
                       >
                         {preset}
                       </button>
@@ -965,6 +1004,65 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Permanent Delete Staff Confirmation Modal */}
+      {staffToDelete && (
+        <div className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-neutral-200 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <div className="space-y-1 flex-1 min-w-0">
+                <h3 className="text-base font-bold text-neutral-900 leading-snug">
+                  Delete Staff Member?
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  This action permanently removes this record from the database and cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl p-3.5 text-xs bg-rose-500/10 border border-rose-500/30 text-neutral-800 space-y-1">
+              <p className="font-bold text-neutral-900 text-sm break-words">
+                {staffToDelete.name}
+              </p>
+              <p className="text-neutral-500">
+                {staffToDelete.designation} • {staffToDelete.team} ({staffToDelete.shift})
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={deletingStaffKey === staffToDelete.key}
+                onClick={() => setStaffToDelete(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold border border-neutral-200 bg-neutral-50 hover:bg-neutral-100 text-neutral-700 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingStaffKey === staffToDelete.key}
+                onClick={handleConfirmDeleteStaff}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer transition-all active:scale-95 shadow-xs inline-flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {deletingStaffKey === staffToDelete.key ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Deleting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Permanently</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
