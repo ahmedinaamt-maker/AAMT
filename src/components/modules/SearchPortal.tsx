@@ -1671,7 +1671,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       `}</style>
 
       {/* 1. Advance Auto Signature Green Header Dashboard (Matching All Other Modules) */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 mb-6">
+      <div className="max-w-[1216px] mx-auto mt-2 bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 mb-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
@@ -1742,14 +1742,14 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
         {/* Integrated Search Input Bar */}
         <div className="pt-3 border-t border-emerald-400/30">
           <form onSubmit={handleSearch} className="w-full flex items-center gap-2 sm:gap-3">
-            <div className="flex-1 min-w-0 flex items-center bg-white rounded-xl px-3.5 py-1.5 shadow-md shadow-emerald-950/15 border border-white/80">
+            <div className="flex-1 min-w-0 flex items-center bg-white rounded-xl p-1 pl-3 shadow-md shadow-emerald-950/15 border border-white/80">
               <Search className="w-4 h-4 text-neutral-400 shrink-0 mr-2" />
               <input
                 type="text"
                 value={bikeQuery}
                 onChange={(e) => setBikeQuery(e.target.value)}
                 placeholder="12237 (or e.g. DXB 12345, 123/45)"
-                className="flex-1 min-w-0 bg-transparent text-sm sm:text-base font-semibold text-neutral-900 placeholder-neutral-400 focus:outline-none py-1"
+                className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-semibold text-neutral-900 placeholder-neutral-400 focus:outline-none py-1.5"
               />
               {bikeQuery && (
                 <button

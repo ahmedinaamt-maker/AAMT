@@ -61,7 +61,6 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
   const [users, setUsers] = useState<FirestoreUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedCardId, setExpandedCardId] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Search & Role Filter for Desktop Horizontal Toolbar
@@ -167,20 +166,6 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
   // Toggle card accordion
   const handleToggleCard = (id: string) => {
     setExpandedCardId((prev) => (prev === id ? null : id));
-  };
-
-  // Manual Refresh directly from Firestore server "users" collection
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    try {
-      const freshUsers = await fetchFirestoreUsers();
-      setUsers(freshUsers);
-      showToast('Synced live permissions with Firestore "users" collection');
-    } catch (err: any) {
-      showToast(`Sync failed: ${err?.message || 'Unable to reach Firestore'}`, 'error');
-    } finally {
-      setIsRefreshing(false);
-    }
   };
 
   // Quick inline update for a member's module access
@@ -372,7 +357,6 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
       showToast(`"${cleanEmail}" is an internal domain without an email inbox. Edit the member to a real email address to receive reset links, or recreate the account with an Initial Password.`, 'error');
       return;
     }
-    setIsRefreshing(true);
     try {
       const res = await triggerFirebaseAuthUserSetupEmail(cleanEmail);
       if (res.success) {
@@ -382,14 +366,11 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to dispatch email', 'error');
-    } finally {
-      setIsRefreshing(false);
     }
   };
 
   // Provision Firebase Auth account from an existing legacy/Android Firestore password field
   const handleSyncLegacyAuth = async (member: FirestoreUser) => {
-    setIsRefreshing(true);
     try {
       const res = await syncLegacyFirestoreUserToAuth(member.id, member.email);
       if (res.success) {
@@ -399,8 +380,6 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to sync account', 'error');
-    } finally {
-      setIsRefreshing(false);
     }
   };
 
@@ -808,10 +787,10 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
   return (
     <div className="w-full space-y-6">
       {/* 1. Advance Auto Signature Green Top Dashboard Header */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 sm:p-6 shadow-lg shadow-emerald-950/15 text-white space-y-4">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <Home className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -819,30 +798,16 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Access Control Settings</h2>
+                <h2 className="text-xl font-bold text-white tracking-tight">Access Control Settings</h2>
               </div>
-              <p className="text-xs sm:text-sm text-emerald-100/90 mt-1">
+              <p className="text-xs text-emerald-100/90 mt-1">
                 Manage team access accounts, login credentials, and granular module permissions
               </p>
             </div>
           </div>
 
-          {/* Header Action Buttons & Live Sync */}
+          {/* Header Action Buttons */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/20 border border-white/15 text-[11px] font-mono text-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Realtime Database &bull; Live Sync</span>
-            </div>
-
-            <button
-              onClick={handleRefresh}
-              title="Refresh from Firestore"
-              className="px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer backdrop-blur-xs active:scale-95 shadow-xs"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || loading ? 'animate-spin' : ''}`} />
-              <span>Sync Firestore</span>
-            </button>
-
             <button
               onClick={() => setShowAddModal(true)}
               className="px-4 py-2.5 bg-white text-[#1ea74d] hover:bg-emerald-50 active:scale-95 font-black text-xs rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"

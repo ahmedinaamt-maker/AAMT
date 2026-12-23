@@ -1394,8 +1394,8 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
         ) : (
           <div className="space-y-6 w-full pb-20 relative">
             {/* 1. Advance Auto Signature Green Top Header */}
-            <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
                     <Layers className="w-5 h-5 stroke-[2.2]" />
@@ -1407,27 +1407,14 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
                       </span>
                       <h2 className="text-xl font-bold text-white tracking-tight">Service Queue Manager</h2>
                     </div>
-                    <p className="text-xs text-emerald-100/90 mt-0.5">
+                    <p className="text-xs text-emerald-100/90 mt-1">
                       Fast bike intake, live workshop queue tracking, ready pickup dispatch, and turnaround telemetry
                     </p>
                   </div>
                 </div>
 
-                {/* Right Header Action: Refresh Sync & YouTube Button */}
+                {/* Right Header Action: YouTube Button */}
                 <div className="flex items-center gap-2.5 self-start sm:self-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSyncNonce((n) => n + 1);
-                      handleManualSync();
-                    }}
-                    disabled={isSyncing}
-                    className="p-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-all cursor-pointer disabled:opacity-60"
-                    title="Sync Live Queue from Cloud Firestore"
-                    aria-label="Sync Live Queue"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-                  </button>
                   <button
                     type="button"
                     onClick={handleFlipToYoutube}

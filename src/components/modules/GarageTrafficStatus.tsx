@@ -201,12 +201,12 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 pb-12">
+    <div className="w-full space-y-6 pb-12">
       {/* 1. Advance Auto Signature Green Top Header */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 sm:p-6 shadow-lg shadow-emerald-950/15 text-white">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <Gauge className="w-5 h-5 stroke-[2.2]" />
             </div>
             <div>
@@ -214,17 +214,17 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Garage Traffic Status</h2>
+                <h2 className="text-xl font-bold text-white tracking-tight">Garage Traffic Status</h2>
               </div>
-              <p className="text-xs sm:text-sm text-emerald-100/90 mt-0.5">
+              <p className="text-xs text-emerald-100/90 mt-1">
                 Real-time workshop occupancy monitoring and capacity management
               </p>
             </div>
           </div>
 
           {/* Right Header items: Prominent Single-Row Status Badge */}
-          <div className="flex items-center gap-3 shrink-0">
-            <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs sm:text-sm tracking-wide whitespace-nowrap transition-all duration-300 ${occupancyTier.headerBadgeBg}`}>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs tracking-wide whitespace-nowrap transition-all duration-300 ${occupancyTier.headerBadgeBg}`}>
               <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${occupancyTier.dotColorClass}`} />
               <span className="whitespace-nowrap uppercase">{occupancyTier.label}</span>
             </div>

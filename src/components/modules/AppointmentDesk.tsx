@@ -2697,15 +2697,23 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                   activeReleaseDateObj.type === 'today' &&
                   slotTo24HourMinutes(slot) <= qatarLive.totalMinutes;
                 
-                // Check all confirmed appointments booked at this time slot on this selected date
+                // Check all STANDARD confirmed appointments booked at this time slot on this selected date
+                // (MANUAL bookings must not appear in or consume Released standard slots)
                 const slotQty = normalizeSlotQuantity(slot.quantity);
+                const normalizedSlotTime = timeString.trim().toUpperCase().replace(/^0(\d:)/, '$1');
                 const bookedAppts = firebaseAppointments.filter((appt) => {
+                  const isManualBooking =
+                    (appt.bookingType || '').toUpperCase() === 'MANUAL' ||
+                    (typeof appt.notes === 'string' && /\[Manual:/i.test(appt.notes));
+                  if (isManualBooking) return false;
+
                   const matchesDate = appt.dateFormatted === activeReleaseDateObj.dateStrDDMMYYYY || 
                     (appt.fullTimeDisplay && appt.fullTimeDisplay.includes(activeReleaseDateObj.dateStrDDMMYYYY));
                   
-                  const aptTime = (appt.fullTimeDisplay || appt.appointmentNumber || '').toLowerCase();
-                  const matchesTime = aptTime.includes(timeString.toLowerCase()) || 
-                    (appt.fullTimeDisplay && appt.fullTimeDisplay.includes(`${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')}`));
+                  const normalizedApptTime = (appt.timeFormatted || '').trim().toUpperCase().replace(/^0(\d:)/, '$1');
+                  const matchesTime =
+                    normalizedApptTime === normalizedSlotTime ||
+                    (appt.fullTimeDisplay || '').toUpperCase().includes(timeString.toUpperCase());
                   
                   return matchesDate && matchesTime;
                 });

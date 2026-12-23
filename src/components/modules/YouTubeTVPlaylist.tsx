@@ -331,8 +331,8 @@ export const YouTubeTVPlaylist: React.FC<YouTubeTVPlaylistProps> = ({
   return (
     <div className="space-y-6 w-full pb-20 relative">
       {/* 1. ADVANCE AUTO SIGNATURE GREEN HEADER (Matching Service Queue Manager) */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {/* Back Arrow matching frosted header tile */}
             <button
@@ -345,8 +345,8 @@ export const YouTubeTVPlaylist: React.FC<YouTubeTVPlaylistProps> = ({
             </button>
 
             {/* YouTube Icon Tile */}
-            <div className="w-11 h-10 rounded-xl bg-white/95 border border-white/40 flex items-center justify-center shadow-sm shrink-0">
-              <svg className="w-7 h-7" viewBox="0 0 24 24">
+            <div className="w-10 h-10 rounded-xl bg-white/95 border border-white/40 flex items-center justify-center shadow-sm shrink-0">
+              <svg className="w-6 h-6" viewBox="0 0 24 24">
                 <path
                   fill="#FF0000"
                   d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z"
@@ -364,7 +364,7 @@ export const YouTubeTVPlaylist: React.FC<YouTubeTVPlaylistProps> = ({
                   YouTube TV Playlist
                 </h2>
               </div>
-              <p className="text-xs text-emerald-100/90 mt-0.5">
+              <p className="text-xs text-emerald-100/90 mt-1">
                 TV Video &amp; Remote Admin Controller &bull; Realtime Sync
               </p>
             </div>

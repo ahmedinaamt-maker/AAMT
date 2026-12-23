@@ -410,7 +410,7 @@ export const PerformanceInsights: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* 1. Advance Auto Signature Green Header Card (Matching Appointment Desk & Staff Management) */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
@@ -428,6 +428,45 @@ export const PerformanceInsights: React.FC = () => {
               </p>
             </div>
           </div>
+
+          {/* Mode Selector Buttons (Top Right Yellow/Amber Theme) */}
+          <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 shrink-0 self-start lg:self-center flex-wrap gap-1">
+            <button
+              type="button"
+              onClick={() => setViewMode('1_mechanic')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                viewMode === '1_mechanic'
+                  ? 'bg-amber-400 text-neutral-950 shadow-md'
+                  : 'text-emerald-100 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              1 Mechanic
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('team_wise')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                viewMode === 'team_wise'
+                  ? 'bg-amber-400 text-neutral-950 shadow-md'
+                  : 'text-emerald-100 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Team-wise
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setViewMode('all_mechanics')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+                viewMode === 'all_mechanics'
+                  ? 'bg-amber-400 text-neutral-950 shadow-md'
+                  : 'text-emerald-100 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              All Mechanics
+            </button>
+          </div>
         </div>
       </div>
 
@@ -444,49 +483,10 @@ export const PerformanceInsights: React.FC = () => {
         </div>
       )}
 
-      {/* 2. Top Controls & Mode Switcher Card (Exact Match to Screenshots 1, 3, 5) */}
+      {/* 2. Top Controls Card */}
       <div className="bg-white border border-neutral-200 rounded-3xl p-5 shadow-xs space-y-4">
-        {/* Mode Selector Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <button
-            type="button"
-            onClick={() => setViewMode('1_mechanic')}
-            className={`py-3 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
-              viewMode === '1_mechanic'
-                ? 'bg-[#1ea74d] text-white shadow-sm'
-                : 'bg-white text-neutral-800 border border-neutral-200 hover:bg-neutral-50'
-            }`}
-          >
-            1 Mechanic
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode('team_wise')}
-            className={`py-3 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
-              viewMode === 'team_wise'
-                ? 'bg-[#1ea74d] text-white shadow-sm'
-                : 'bg-white text-neutral-800 border border-neutral-200 hover:bg-neutral-50'
-            }`}
-          >
-            Team-wise
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode('all_mechanics')}
-            className={`py-3 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
-              viewMode === 'all_mechanics'
-                ? 'bg-[#1ea74d] text-white shadow-sm'
-                : 'bg-white text-neutral-800 border border-neutral-200 hover:bg-neutral-50'
-            }`}
-          >
-            All Mechanics
-          </button>
-        </div>
-
         {/* Dynamic Filter Inputs Row */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Month Selector Box */}
           <div className="flex-1 bg-white border border-neutral-200 rounded-2xl p-2.5 shadow-2xs">
             <label className="block text-[10px] font-semibold text-neutral-400 uppercase tracking-wider mb-1">
