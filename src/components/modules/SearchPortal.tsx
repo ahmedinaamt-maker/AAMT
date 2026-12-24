@@ -1801,7 +1801,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       </div>
 
       {/* 3. Service Type Buttons with Floating Water Filling Effect */}
-      <div className="w-full grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-3 mb-6">
+      <div className="w-full max-w-[1216px] mx-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-3 mb-6">
         {serviceCategories.map((cat, idx) => {
           const isPermitted = isSearchSubmodulePermitted(user, cat.id);
           const isActive = activeTab === cat.id;
