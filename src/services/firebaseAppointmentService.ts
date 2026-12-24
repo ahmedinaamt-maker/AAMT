@@ -38,9 +38,24 @@ export function parseAppointmentDateTime(item: any): {
   timeFormatted: string;
   fullDisplay: string;
 } {
-  // If notes contain [Manual: 11:00 AM] or similar time
-  const manualTimeMatch = typeof item.notes === 'string' ? item.notes.match(/\[(?:Manual|Time):\s*([^\]]+)\]/i) : null;
-  let timeStr = manualTimeMatch ? manualTimeMatch[1].trim() : '';
+  // Match [Manual: 11:00 AM], [Time: 08:00 AM], [Slot: 08:00 AM], [Slot 1: 08:00 AM], [Slot #1: 08:00 AM]
+  const notesStr = typeof item.notes === 'string' ? item.notes : '';
+  const tagTimeMatch = notesStr.match(/\[(?:Manual|Time|Slot(?:\s*#?\d+)?):\s*([^\]]+)\]/i);
+  let timeStr = '';
+  if (tagTimeMatch) {
+    const rawTagVal = tagTimeMatch[1].trim();
+    const clockMatch = rawTagVal.match(/(\d{1,2}:\d{2}\s*(?:AM|PM))/i);
+    timeStr = clockMatch ? clockMatch[1].toUpperCase().replace(/\s+/, ' ') : rawTagVal;
+  }
+
+  // Also check explicit slot/time fields before trusting preferredDate's clock (which is often 12:00 PM noon)
+  if (!timeStr) {
+    const explicitTime = item.slotTime || item.slot_time || item.timeSlot || item.time;
+    if (typeof explicitTime === 'string' && explicitTime.trim()) {
+      const clockMatch = explicitTime.match(/(\d{1,2}:\d{2}\s*(?:AM|PM))/i);
+      timeStr = clockMatch ? clockMatch[1].toUpperCase().replace(/\s+/, ' ') : explicitTime.trim();
+    }
+  }
 
   let dateStr = '';
   if (item.preferredDate) {
@@ -62,8 +77,8 @@ export function parseAppointmentDateTime(item: any): {
     dateStr = String(item.date);
   }
 
-  if (!dateStr) dateStr = '26-10-2026';
-  if (!timeStr) timeStr = item.timeSlot || item.time || '11:00 AM';
+  if (!dateStr) dateStr = '-';
+  if (!timeStr) timeStr = item.timeSlot || item.time || '-';
 
   return {
     dateFormatted: dateStr,
@@ -83,14 +98,29 @@ export function extractRiderId(item: any): string {
 }
 
 export function extractBikePlate(item: any): string {
-  return String(
-    item.bikePlate ||
-    item.bike_plate ||
-    item.bikeNumber ||
-    item.bikeNo ||
-    item.plateNumber ||
-    '12665'
-  );
+  const value =
+    item.bikePlate ??
+    item.bike_plate ??
+    item.bikeNumber ??
+    item.bike_number ??
+    item.bikeNo ??
+    item.bike_no ??
+    item.plateNumber ??
+    item.plate_number ??
+    item.currentBike ??
+    item.current_bike ??
+    item.vehicleNumber ??
+    item.vehicle_number ??
+    item.vehicleNo ??
+    item.registrationNumber ??
+    item.registration_number ??
+    item.bikeRegistration ??
+    item.plate ??
+    item.bike;
+
+  if (value === undefined || value === null) return '-';
+  const trimmed = String(value).trim();
+  return trimmed || '-';
 }
 
 /**
@@ -117,8 +147,9 @@ export function extractAppointmentIssues(item: any): string {
   for (const raw of candidateFields) {
     if (typeof raw !== 'string') continue;
     const cleaned = raw
-      .replace(/\[(?:Manual|Time|ID|Slot|Type|Ref|Booking):\s*[^\]]*\]/gi, '')
+      .replace(/\[(?:Manual|Time|ID|Type|Ref|Booking|Slot(?:\s*#?\d+)?):\s*[^\]]*\]/gi, '')
       .replace(/\s+/g, ' ')
+      .replace(/^[|\s•\-:;,]+|[|\s•\-:;,]+$/g, '')
       .trim();
     if (cleaned && !parts.some((p) => p.toLowerCase() === cleaned.toLowerCase())) {
       parts.push(cleaned);
@@ -150,13 +181,18 @@ export function parseAppointmentsObject(data: any, filterConfirmedOnly: boolean 
       const riderId = extractRiderId(val);
       const bikePlate = extractBikePlate(val);
 
+      const rawRiderName =
+        val.riderName || val.rider_name || val.customerName || val.customer_name || val.name;
+      const rawRiderPhone =
+        val.riderPhone || val.rider_phone || val.customerPhone || val.customer_phone || val.phone;
+
       const record: FirebaseAppointmentRecord = {
         id: key,
-        appointmentNumber: String(val.appointmentNumber || key.replace(/^appt_\d+_/, '') || '1'),
+        appointmentNumber: String(val.appointmentNumber || key.replace(/^appt_\d+_/, '') || '-'),
         bikePlate,
-        bookingType: String(val.bookingType || 'MANUAL').toUpperCase(),
-        riderName: String(val.riderName || val.customerName || 'Jackson odhiambo juma Doha 0 SW'),
-        riderPhone: String(val.riderPhone || val.customerPhone || val.phone || '70693974'),
+        bookingType: String(val.bookingType || val.booking_type || 'MANUAL').toUpperCase(),
+        riderName: rawRiderName ? String(rawRiderName).trim() : '-',
+        riderPhone: rawRiderPhone ? String(rawRiderPhone).trim() : '-',
         riderId,
         dateFormatted,
         timeFormatted,

@@ -26,7 +26,8 @@ import {
   ChevronDown,
   ChevronUp,
   Lock,
-  ArrowDown
+  ArrowDown,
+  PauseCircle
 } from 'lucide-react';
 import { Appointment, AuthUser } from '../../types';
 import { isAppointmentSubmodulePermitted } from '../../utils/permissionUtils';
@@ -172,6 +173,56 @@ function slotTo24HourMinutes(slot: AppointmentSlotSetting): number {
   let h24 = slot.hour % 12;
   if (slot.period === 'PM') h24 += 12;
   return h24 * 60 + slot.minute;
+}
+
+const CONFIRMED_APPT_ACTIVE_GRACE_MS = 30 * 60 * 1000; // Active up to 30 min after appointment time
+const CONFIRMED_APPT_EXPIRED_WINDOW_MS = 6 * 60 * 60 * 1000; // Shown as Expired for the next 6 hours, then removed
+
+type ConfirmedApptLifecycleState = 'active' | 'expired' | 'removed';
+
+function getAppointmentQatarTimestampMs(item: FirebaseAppointmentRecord): number | null {
+  const dateParts = (item.dateFormatted || '').trim().match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (!dateParts) return null;
+  const day = Number(dateParts[1]);
+  const month = Number(dateParts[2]);
+  const year = Number(dateParts[3]);
+
+  const timeParts = (item.timeFormatted || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!timeParts) return null;
+  let hour24 = Number(timeParts[1]) % 12;
+  if (timeParts[3].toUpperCase() === 'PM') hour24 += 12;
+  const minute = Number(timeParts[2]);
+
+  // Qatar Time is UTC+3 with no DST
+  return Date.UTC(year, month - 1, day, hour24 - 3, minute, 0, 0);
+}
+
+function getConfirmedAppointmentLifecycle(
+  item: FirebaseAppointmentRecord,
+  nowMs: number
+): { state: ConfirmedApptLifecycleState; removeInMinutes: number } {
+  const apptMs = getAppointmentQatarTimestampMs(item);
+  if (apptMs === null) {
+    return { state: 'active', removeInMinutes: 0 };
+  }
+  const expiresAtMs = apptMs + CONFIRMED_APPT_ACTIVE_GRACE_MS;
+  const removeAtMs = expiresAtMs + CONFIRMED_APPT_EXPIRED_WINDOW_MS;
+
+  if (nowMs <= expiresAtMs) {
+    return { state: 'active', removeInMinutes: 0 };
+  }
+  if (nowMs <= removeAtMs) {
+    return { state: 'expired', removeInMinutes: Math.max(1, Math.ceil((removeAtMs - nowMs) / 60000)) };
+  }
+  return { state: 'removed', removeInMinutes: 0 };
+}
+
+function formatRemovalCountdown(minutes: number): string {
+  const hrs = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m`;
+  if (hrs > 0) return `${hrs}h`;
+  return `${mins}m`;
 }
 
 function parseTimeStringToMinutes24(timeStr: string): number | null {
@@ -644,8 +695,24 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     return DEFAULT_SLOTS;
   });
 
+  // Saved release schedule (used by the countdown card so it always matches persisted settings)
+  const [savedReleaseSchedule, setSavedReleaseSchedule] = useState<{
+    hour: number;
+    minute: number;
+    period: 'AM' | 'PM';
+    intervalDays: number;
+  }>(() => ({
+    hour: releaseHour,
+    minute: releaseMinute,
+    period: releasePeriod,
+    intervalDays: releaseIntervalDays,
+  }));
+
   // Countdown timer for next release
-  const [countdownSeconds, setCountdownSeconds] = useState(64585); // fallback default
+  const [countdownSeconds, setCountdownSeconds] = useState(() => {
+    const initialTarget = computeQatarReleaseTarget(releaseHour, releaseMinute, releasePeriod);
+    return initialTarget.secondsRemaining;
+  });
 
   // Subscribe to RTDB node "settings/appointment_settings" for real-time multi-user synchronization
   useEffect(() => {
@@ -690,14 +757,15 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
         rtdbSettingsRef.current.released_slot_snapshots = prunedSnapshots;
       }
 
-      // Sync countdown target regardless of local edit state
-      if (data.countdown_target_ms && data.countdown_target_ms > Date.now()) {
-        const diffSec = Math.max(0, Math.floor((data.countdown_target_ms - Date.now()) / 1000));
-        setCountdownSeconds(diffSec);
-      } else {
-        const target = computeQatarReleaseTarget(rHour, rMin, rPer);
-        setCountdownSeconds(target.secondsRemaining);
-      }
+      // Always sync saved schedule and countdown from the persisted release time (Qatar Time UTC+3)
+      setSavedReleaseSchedule({
+        hour: rHour,
+        minute: rMin,
+        period: rPer,
+        intervalDays: rInt,
+      });
+      const savedTarget = computeQatarReleaseTarget(rHour, rMin, rPer);
+      setCountdownSeconds(savedTarget.secondsRemaining);
 
       // Keep disable toggle live-synced
       const isDis = Boolean(data.disabled || data.disable_appointments || data.status === 'DISABLED');
@@ -772,13 +840,22 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     };
   }, []);
 
-  // Interval timer ticks countdown down every second
+  // Interval timer ticks countdown down every second while releases are active
   useEffect(() => {
+    if (disableAppointments) return;
     const timer = setInterval(() => {
-      setCountdownSeconds((prev) => (prev > 0 ? prev - 1 : 86400));
+      setCountdownSeconds((prev) => {
+        if (prev > 1) return prev - 1;
+        const nextTarget = computeQatarReleaseTarget(
+          savedReleaseSchedule.hour,
+          savedReleaseSchedule.minute,
+          savedReleaseSchedule.period
+        );
+        return nextTarget.secondsRemaining;
+      });
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [disableAppointments, savedReleaseSchedule.hour, savedReleaseSchedule.minute, savedReleaseSchedule.period]);
 
   const formatCountdown = (totalSec: number) => {
     const hrs = Math.floor(totalSec / 3600);
@@ -816,7 +893,59 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     localStorage.setItem('aat_disable_appointments', JSON.stringify(nextVal));
 
     try {
-      await updateFirebaseDisableAppointments(nextVal);
+      if (!nextVal) {
+        // Re-check saved settings from RTDB (or last saved state) and recompute countdown to the settled release time
+        const saved = rtdbSettingsRef.current;
+        const savedHour = Number(saved?.release_hour ?? savedReleaseSchedule.hour);
+        const savedMin = Number(saved?.release_minute ?? savedReleaseSchedule.minute);
+        const savedPer: 'AM' | 'PM' =
+          saved?.release_am_pm === 'AM' || saved?.release_am_pm === 'PM'
+            ? saved.release_am_pm
+            : savedReleaseSchedule.period;
+        const savedInt = Number(
+          saved?.release_interval_window_days ??
+            saved?.release_interval_window ??
+            savedReleaseSchedule.intervalDays
+        );
+
+        const target = computeQatarReleaseTarget(savedHour, savedMin, savedPer);
+        setSavedReleaseSchedule({
+          hour: savedHour,
+          minute: savedMin,
+          period: savedPer,
+          intervalDays: savedInt,
+        });
+        setCountdownSeconds(target.secondsRemaining);
+
+        await saveFirebaseAppointmentSettings({
+          disabled: false,
+          disable_appointments: false,
+          status: 'ACTIVE',
+          countdown_target_ms: target.targetMs,
+          countdown_target_formatted: target.targetFormatted,
+          updated_at: Date.now(),
+        });
+        if (rtdbSettingsRef.current) {
+          rtdbSettingsRef.current = {
+            ...rtdbSettingsRef.current,
+            disabled: false,
+            disable_appointments: false,
+            status: 'ACTIVE',
+            countdown_target_ms: target.targetMs,
+            countdown_target_formatted: target.targetFormatted,
+          };
+        }
+      } else {
+        await updateFirebaseDisableAppointments(true);
+        if (rtdbSettingsRef.current) {
+          rtdbSettingsRef.current = {
+            ...rtdbSettingsRef.current,
+            disabled: true,
+            disable_appointments: true,
+            status: 'DISABLED',
+          };
+        }
+      }
     } catch (err) {
       console.error('Failed to sync disable appointments to RTDB:', err);
     }
@@ -824,7 +953,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
 
   const updateCooldownDays = (delta: number) => {
     setCooldownDays((prev) => {
-      const next = Math.max(1, Math.min(30, prev + delta));
+      const next = Math.max(0, Math.min(30, prev + delta));
       localStorage.setItem('aat_cooldown_days', String(next));
       return next;
     });
@@ -1037,6 +1166,12 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       savedTemplateRef.current = newTemplate;
       setSavedTemplateConfig(newTemplate);
       setReleasedSnapshots(nextReleasedSnapshots);
+      setSavedReleaseSchedule({
+        hour: releaseHour,
+        minute: releaseMinute,
+        period: releasePeriod,
+        intervalDays: releaseIntervalDays,
+      });
 
       if (rtdbSettingsRef.current) {
         rtdbSettingsRef.current = {
@@ -1313,9 +1448,32 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     }
   };
 
+  const [qatarClockTick, setQatarClockTick] = useState<number>(() => Date.now());
+
+  // Tick every 15 seconds so passed/expired/removed states update automatically as Qatar time advances
+  useEffect(() => {
+    const id = setInterval(() => {
+      setQatarClockTick(Date.now());
+    }, 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Confirmed appointments (standard & manual):
+  // - Active up to 30 min after appointment time
+  // - Expired for the next 6 hours (total 6h 30m after appointment time)
+  // - Automatically removed from Confirmed Appointments after that
+  const visibleConfirmedEntries = useMemo(() => {
+    return firebaseAppointments
+      .map((item) => ({
+        item,
+        lifecycle: getConfirmedAppointmentLifecycle(item, qatarClockTick),
+      }))
+      .filter((entry) => entry.lifecycle.state !== 'removed');
+  }, [firebaseAppointments, qatarClockTick]);
+
   // Filtered Firebase Appointments from Realtime Database node "appointments"
   const filteredFirebaseAppointments = useMemo(() => {
-    return firebaseAppointments.filter((item) => {
+    return visibleConfirmedEntries.filter(({ item }) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase().trim();
       return (
@@ -1327,9 +1485,18 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
         item.fullTimeDisplay.toLowerCase().includes(q)
       );
     });
-  }, [firebaseAppointments, searchQuery]);
+  }, [visibleConfirmedEntries, searchQuery]);
 
-  const confirmedCount = firebaseAppointments.length;
+  const activeConfirmedCount = useMemo(
+    () => filteredFirebaseAppointments.filter((entry) => entry.lifecycle.state === 'active').length,
+    [filteredFirebaseAppointments]
+  );
+  const expiredConfirmedCount = useMemo(
+    () => filteredFirebaseAppointments.filter((entry) => entry.lifecycle.state === 'expired').length,
+    [filteredFirebaseAppointments]
+  );
+
+  const confirmedCount = visibleConfirmedEntries.length;
   const totalCount = appointments.length;
 
   // Helper date for dynamic release target text (Today, Tomorrow, or specific future date)
@@ -1359,20 +1526,38 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
     };
   }, [releaseIntervalDays]);
 
+  // Helper date for the active countdown card based strictly on SAVED settings
+  const savedReleaseTarget = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + savedReleaseSchedule.intervalDays);
+    const dayName = d.toLocaleDateString('en-US', { weekday: 'long' });
+    const monthName = d.toLocaleDateString('en-US', { month: 'short' });
+    const dayNum = d.getDate();
+    const fullDateStr = `${dayName}, ${monthName} ${dayNum}`;
+
+    if (savedReleaseSchedule.intervalDays === 0) {
+      return {
+        fullLabel: `Releases for today, ${fullDateStr}`,
+        cardLabel: `today, ${fullDateStr}`,
+      };
+    }
+    if (savedReleaseSchedule.intervalDays === 1) {
+      return {
+        fullLabel: `Releases for tomorrow, ${fullDateStr}`,
+        cardLabel: `tomorrow, ${fullDateStr}`,
+      };
+    }
+    return {
+      fullLabel: `Releases for ${fullDateStr}`,
+      cardLabel: fullDateStr,
+    };
+  }, [savedReleaseSchedule.intervalDays]);
+
   // Release Date Buttons computation for Released Appointments tab
   // 1. Today's date (shows 0 available because last slot 06:00 PM has passed)
   // 2. Dates for which slots are released already (e.g. tomorrow, 30 Oct, released at 06:30 PM today)
   // 3. Date for which slots are scheduled to release (e.g. 31 Oct, with live countdown ticking to 06:30 PM Qatar time)
   const [selectedReleaseDateKey, setSelectedReleaseDateKey] = useState<string>('released-1');
-  const [qatarClockTick, setQatarClockTick] = useState<number>(() => Date.now());
-
-  // Tick every 15 seconds so passed/open slot states update automatically as Qatar time advances
-  useEffect(() => {
-    const id = setInterval(() => {
-      setQatarClockTick(Date.now());
-    }, 15000);
-    return () => clearInterval(id);
-  }, []);
 
   const qatarLive = useMemo(() => getQatarNowFields(), [qatarClockTick]);
 
@@ -1801,10 +1986,31 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
             )}
           </div>
 
-          {/* ========================================================================= */}
-          {/* MANAGE APPOINTMENT SETTINGS (Matching Android app screenshots)            */}
-          {/* ========================================================================= */}
-          <div className="space-y-6">
+          {/* When toggle is ON: hide all appointment settings and show dull paused countdown box directly underneath */}
+          {disableAppointments ? (
+            <div className="bg-neutral-100/90 border border-neutral-300/90 rounded-2xl p-6 text-center space-y-2.5 shadow-2xs">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-neutral-500 uppercase tracking-wider">
+                <PauseCircle className="w-4 h-4 text-neutral-500" />
+                <span>APPOINTMENT RELEASE PAUSED</span>
+              </div>
+
+              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-neutral-400 py-1 select-none">
+                PAUSED
+              </div>
+
+              <p className="text-xs text-neutral-500 font-medium max-w-md mx-auto leading-relaxed">
+                Appointment release is currently paused / suspended. Turn off the toggle above to keep releasing appointments.
+              </p>
+
+              <p className="text-[11px] text-neutral-400 font-medium">
+                Saved schedule: {String(savedReleaseSchedule.hour).padStart(2, '0')}:{String(savedReleaseSchedule.minute).padStart(2, '0')} {savedReleaseSchedule.period} (Qatar Time) &bull; {savedReleaseTarget.fullLabel}
+              </p>
+            </div>
+          ) : (
+            /* ========================================================================= */
+            /* MANAGE APPOINTMENT SETTINGS (Matching Android app screenshots)            */
+            /* ========================================================================= */
+            <div className="space-y-6">
             
             {/* 1. RIDER RE-BOOKING COOLDOWN (Image 1) */}
             <div className="space-y-2">
@@ -1820,8 +2026,13 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                 <div className="flex items-center gap-4">
                   <button
                     type="button"
+                    disabled={cooldownDays <= 0}
                     onClick={() => updateCooldownDays(-1)}
-                    className="w-8 h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
+                    className={`w-8 h-8 rounded-lg font-bold flex items-center justify-center transition-colors text-base active:scale-95 ${
+                      cooldownDays <= 0
+                        ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
+                        : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer'
+                    }`}
                     title="Decrease cooldown days"
                   >
                     <Minus className="w-4 h-4 stroke-[2.5]" />
@@ -1832,14 +2043,19 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       {cooldownDays}
                     </span>
                     <span className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wider block mt-0.5">
-                      Days
+                      {cooldownDays === 1 ? 'Day' : 'Days'}
                     </span>
                   </div>
 
                   <button
                     type="button"
+                    disabled={cooldownDays >= 30}
                     onClick={() => updateCooldownDays(1)}
-                    className="w-8 h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
+                    className={`w-8 h-8 rounded-lg font-bold flex items-center justify-center transition-colors text-base active:scale-95 ${
+                      cooldownDays >= 30
+                        ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
+                        : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer'
+                    }`}
                     title="Increase cooldown days"
                   >
                     <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -1848,7 +2064,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
 
                 {/* Right Label */}
                 <span className="text-xs font-bold text-[#1ea74d]">
-                  Wait Cooldown
+                  {cooldownDays === 0 ? 'No Cooldown' : 'Wait Cooldown'}
                 </span>
               </div>
             </div>
@@ -2324,11 +2540,12 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               </div>
 
               <p className="text-xs text-neutral-500 font-medium">
-                Releases single-day slots for {releaseTarget.cardLabel} at {String(releaseHour).padStart(2, '0')}:{String(releaseMinute).padStart(2, '0')} {releasePeriod} (Qatar Time)
+                Releases single-day slots for {savedReleaseTarget.cardLabel} at {String(savedReleaseSchedule.hour).padStart(2, '0')}:{String(savedReleaseSchedule.minute).padStart(2, '0')} {savedReleaseSchedule.period} (Qatar Time)
               </p>
             </div>
 
           </div>
+          )}
         </div>
       )}
 
@@ -2338,9 +2555,14 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       {activeDeskOption === 'confirmed' && (
         <div className="space-y-4 max-w-4xl mx-auto">
           {/* Header Count */}
-          <div className="flex items-center justify-between px-1">
+          <div className="flex items-center justify-between px-1 gap-2 flex-wrap">
             <span className="text-xs font-semibold text-neutral-500">
-              {filteredFirebaseAppointments.length} Active {filteredFirebaseAppointments.length === 1 ? 'Booking' : 'Bookings'}
+              {activeConfirmedCount} Active {activeConfirmedCount === 1 ? 'Booking' : 'Bookings'}
+              {expiredConfirmedCount > 0 && (
+                <span className="ml-2 text-rose-600">
+                  &bull; {expiredConfirmedCount} Expired
+                </span>
+              )}
             </span>
           </div>
 
@@ -2389,18 +2611,36 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
           ) : (
             /* Cards Grid - Each matching reference image with full details and no dropdown */
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredFirebaseAppointments.map((item) => (
+              {filteredFirebaseAppointments.map(({ item, lifecycle }) => {
+                const isExpired = lifecycle.state === 'expired';
+                return (
                 <div
                   key={item.id}
-                  className="bg-white border border-neutral-200 hover:border-emerald-300 rounded-2xl p-4 sm:p-5 shadow-2xs transition-all hover:shadow-md space-y-3.5 flex flex-col justify-between"
+                  className={`border rounded-2xl p-4 sm:p-5 shadow-2xs transition-all hover:shadow-md space-y-3.5 flex flex-col justify-between ${
+                    isExpired
+                      ? 'bg-neutral-50/90 border-rose-200/90 hover:border-rose-300'
+                      : 'bg-white border-neutral-200 hover:border-emerald-300'
+                  }`}
                 >
                   <div className="space-y-3">
-                    {/* Top Row: Appt # badge (left) & MANUAL badge (right) - dropdown button removed */}
-                    <div className="flex items-center justify-between">
+                    {/* Top Row: Appt # badge (+ Expired status if past 30 min) & Booking Type badge */}
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1ea74d] text-xs font-bold border border-emerald-200/60 font-mono">
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border font-mono ${
+                            isExpired
+                              ? 'bg-neutral-100 text-neutral-500 border-neutral-200'
+                              : 'bg-emerald-50 text-[#1ea74d] border-emerald-200/60'
+                          }`}
+                        >
                           Appt #{item.appointmentNumber}
                         </span>
+                        {isExpired && (
+                          <span className="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-600 text-[11px] font-bold border border-rose-200 inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            <span>Expired</span>
+                          </span>
+                        )}
                       </div>
 
                       <span className="px-2.5 py-0.5 rounded-lg bg-purple-50 text-purple-600 text-[11px] font-bold border border-purple-200/70 uppercase tracking-wider">
@@ -2408,17 +2648,26 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       </span>
                     </div>
 
+                    {isExpired && (
+                      <div className="px-2.5 py-1.5 rounded-xl bg-rose-50/70 border border-rose-200/70 text-[11px] font-medium text-rose-700 flex items-center justify-between gap-2">
+                        <span>Past 30-min grace period</span>
+                        <span className="font-bold whitespace-nowrap">
+                          Removes in {formatRemovalCountdown(lifecycle.removeInMinutes)}
+                        </span>
+                      </div>
+                    )}
+
                     {/* Row 2: Bike Number with green bike icon */}
                     <div className="flex items-center gap-2 text-sm font-bold text-neutral-900">
-                      <Bike className="w-4 h-4 text-[#1ea74d] stroke-[2.5]" />
+                      <Bike className={`w-4 h-4 stroke-[2.5] ${isExpired ? 'text-neutral-400' : 'text-[#1ea74d]'}`} />
                       <span>Bike: {item.bikePlate}</span>
                     </div>
 
                     {/* Row 3: Time with green calendar icon */}
                     <div className="flex items-center gap-2 text-xs">
-                      <Calendar className="w-4 h-4 text-[#1ea74d] stroke-[2.2]" />
+                      <Calendar className={`w-4 h-4 stroke-[2.2] ${isExpired ? 'text-neutral-400' : 'text-[#1ea74d]'}`} />
                       <span className="text-neutral-500 font-medium">Time:</span>
-                      <span className="font-bold text-neutral-900">{item.fullTimeDisplay}</span>
+                      <span className={`font-bold ${isExpired ? 'text-neutral-600' : 'text-neutral-900'}`}>{item.fullTimeDisplay}</span>
                     </div>
 
                     {/* Complete Details Grid - Always visible directly without dropdown */}
@@ -2508,7 +2757,8 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -2594,13 +2844,27 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     {/* Scheduled date displays live countdown directly inside the date button */}
                     {btn.hasCountdown ? (
                       <div className="pt-2 border-t border-neutral-200/70 flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-[#1ea74d]" />
-                          <span>Release In:</span>
-                        </span>
-                        <span className="text-sm font-black font-mono text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-lg border border-emerald-300 shadow-2xs">
-                          {formatCountdown(countdownSeconds)}
-                        </span>
+                        {disableAppointments ? (
+                          <>
+                            <span className="text-[10px] font-bold text-neutral-400 uppercase tracking-wider flex items-center gap-1">
+                              <PauseCircle className="w-3 h-3 text-neutral-400" />
+                              <span>Release:</span>
+                            </span>
+                            <span className="text-xs font-bold font-mono text-neutral-500 bg-neutral-100 px-2.5 py-0.5 rounded-lg border border-neutral-200">
+                              Paused
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-[#1ea74d]" />
+                              <span>Release In:</span>
+                            </span>
+                            <span className="text-sm font-black font-mono text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-lg border border-emerald-300 shadow-2xs">
+                              {formatCountdown(countdownSeconds)}
+                            </span>
+                          </>
+                        )}
                       </div>
                     ) : (
                       <div className="pt-2 border-t border-neutral-200/70 flex items-center justify-between text-[11px] font-medium text-neutral-400">
@@ -2655,7 +2919,9 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       ? `${activeReleaseDateObj.availableCount} remaining slots stay locked as originally released. New changes will apply on the next release.`
                       : `${activeReleaseDateObj.availableCount} remaining slots ahead of current Qatar Time (${qatarLive.formattedClock}) are still open today.`
                     : activeReleaseDateObj.type === 'scheduled'
-                    ? `Slots for this date will be published in ${formatCountdown(countdownSeconds)} at ${String(releaseHour).padStart(2, '0')}:${String(releaseMinute).padStart(2, '0')} ${releasePeriod} (Qatar Time) with your latest saved settings.`
+                    ? disableAppointments
+                      ? 'Appointment release is paused / suspended. Turn off the Disable Appointments toggle to resume scheduled releases.'
+                      : `Slots for this date will be published in ${formatCountdown(countdownSeconds)} at ${String(savedReleaseSchedule.hour).padStart(2, '0')}:${String(savedReleaseSchedule.minute).padStart(2, '0')} ${savedReleaseSchedule.period} (Qatar Time) with your latest saved settings.`
                     : activeReleaseDateObj.differsFromNextRelease
                     ? `Slots are locked as originally released for ${activeReleaseDateObj.fullDateDisplay}. New changes apply on the next release.`
                     : `Slots are published and active for booking on ${activeReleaseDateObj.fullDateDisplay}.`}
@@ -2665,6 +2931,8 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               <span className={`text-xs font-bold px-3 py-1 rounded-full border self-start sm:self-auto ${
                 activeReleaseDateObj.type === 'today' && activeReleaseDateObj.availableCount === 0
                   ? 'bg-neutral-100 text-neutral-600 border-neutral-200'
+                  : activeReleaseDateObj.type === 'scheduled' && disableAppointments
+                  ? 'bg-neutral-100 text-neutral-500 border-neutral-300 flex items-center gap-1.5'
                   : activeReleaseDateObj.type === 'scheduled'
                   ? 'bg-amber-50 text-amber-800 border-amber-200 flex items-center gap-1.5'
                   : 'bg-emerald-50 text-[#1ea74d] border-emerald-200 flex items-center gap-1.5'
@@ -2677,10 +2945,17 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     <span>{activeReleaseDateObj.availableCount} Slots Open Today</span>
                   </>
                 ) : activeReleaseDateObj.type === 'scheduled' ? (
-                  <>
-                    <Clock className="w-3 h-3 text-amber-700" />
-                    <span>Releases in {formatCountdown(countdownSeconds)}</span>
-                  </>
+                  disableAppointments ? (
+                    <>
+                      <PauseCircle className="w-3 h-3 text-neutral-500" />
+                      <span>Release Paused</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="w-3 h-3 text-amber-700" />
+                      <span>Releases in {formatCountdown(countdownSeconds)}</span>
+                    </>
+                  )
                 ) : (
                   <>
                     <span className="w-1.5 h-1.5 rounded-full bg-[#1ea74d] animate-pulse" />
@@ -2690,156 +2965,176 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {activeReleaseDateObj.slotsForDate.map((slot) => {
-                const timeString = `${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')} ${slot.period}`;
-                const isSlotPassed =
-                  activeReleaseDateObj.type === 'today' &&
-                  slotTo24HourMinutes(slot) <= qatarLive.totalMinutes;
-                
-                // Check all STANDARD confirmed appointments booked at this time slot on this selected date
-                // (MANUAL bookings must not appear in or consume Released standard slots)
-                const slotQty = normalizeSlotQuantity(slot.quantity);
-                const normalizedSlotTime = timeString.trim().toUpperCase().replace(/^0(\d:)/, '$1');
-                const bookedAppts = firebaseAppointments.filter((appt) => {
-                  const isManualBooking =
-                    (appt.bookingType || '').toUpperCase() === 'MANUAL' ||
-                    (typeof appt.notes === 'string' && /\[Manual:/i.test(appt.notes));
-                  if (isManualBooking) return false;
+            {(() => {
+              const slotEntries = activeReleaseDateObj.slotsForDate
+                .map((slot) => {
+                  const timeString = `${String(slot.hour).padStart(2, '0')}:${String(slot.minute).padStart(2, '0')} ${slot.period}`;
+                  const isSlotPassed =
+                    activeReleaseDateObj.type === 'today' &&
+                    slotTo24HourMinutes(slot) <= qatarLive.totalMinutes;
 
-                  const matchesDate = appt.dateFormatted === activeReleaseDateObj.dateStrDDMMYYYY || 
-                    (appt.fullTimeDisplay && appt.fullTimeDisplay.includes(activeReleaseDateObj.dateStrDDMMYYYY));
-                  
-                  const normalizedApptTime = (appt.timeFormatted || '').trim().toUpperCase().replace(/^0(\d:)/, '$1');
-                  const matchesTime =
-                    normalizedApptTime === normalizedSlotTime ||
-                    (appt.fullTimeDisplay || '').toUpperCase().includes(timeString.toUpperCase());
-                  
-                  return matchesDate && matchesTime;
-                });
-                const bookedCount = bookedAppts.length;
-                const remainingQty = Math.max(0, slotQty - bookedCount);
-                const isSlotFull = bookedCount >= slotQty;
+                  // Check all STANDARD confirmed appointments booked at this time slot on this selected date
+                  // (MANUAL bookings must not appear in or consume Released standard slots)
+                  const slotQty = normalizeSlotQuantity(slot.quantity);
+                  const normalizedSlotTime = timeString.trim().toUpperCase().replace(/^0(\d:)/, '$1');
+                  const bookedAppts = firebaseAppointments.filter((appt) => {
+                    const isManualBooking =
+                      (appt.bookingType || '').toUpperCase() === 'MANUAL' ||
+                      (typeof appt.notes === 'string' && /\[Manual:/i.test(appt.notes));
+                    if (isManualBooking) return false;
 
+                    const matchesDate = appt.dateFormatted === activeReleaseDateObj.dateStrDDMMYYYY ||
+                      (appt.fullTimeDisplay && appt.fullTimeDisplay.includes(activeReleaseDateObj.dateStrDDMMYYYY));
+
+                    const normalizedApptTime = (appt.timeFormatted || '').trim().toUpperCase().replace(/^0(\d:)/, '$1');
+                    const matchesTime =
+                      normalizedApptTime === normalizedSlotTime ||
+                      (appt.fullTimeDisplay || '').toUpperCase().includes(timeString.toUpperCase());
+
+                    return matchesDate && matchesTime;
+                  });
+                  const bookedCount = bookedAppts.length;
+                  const remainingQty = Math.max(0, slotQty - bookedCount);
+                  const isSlotFull = bookedCount >= slotQty;
+
+                  return {
+                    slot,
+                    timeString,
+                    isSlotPassed,
+                    slotQty,
+                    bookedAppts,
+                    bookedCount,
+                    remainingQty,
+                    isSlotFull,
+                  };
+                })
+                .filter((entry) => !entry.isSlotPassed);
+
+              if (slotEntries.length === 0) {
                 return (
-                  <div
-                    key={slot.id}
-                    className={`bg-white border rounded-2xl p-4 shadow-2xs transition-all space-y-3 flex flex-col justify-between ${
-                      isSlotPassed
-                        ? 'border-neutral-200/70 bg-neutral-50/30'
-                        : activeReleaseDateObj.type === 'scheduled'
-                        ? 'border-neutral-200 hover:border-amber-300'
-                        : 'border-neutral-200 hover:border-emerald-300'
-                    }`}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-700 text-xs font-bold font-mono">
-                            Slot #{slot.id}
+                  <div className="bg-white border border-neutral-200 rounded-2xl p-10 text-center space-y-2.5 shadow-2xs">
+                    <div className="w-12 h-12 rounded-2xl bg-neutral-100 text-neutral-400 flex items-center justify-center mx-auto">
+                      <CalendarDays className="w-6 h-6" />
+                    </div>
+                    <h4 className="text-base font-bold text-neutral-800">
+                      No appointments available
+                    </h4>
+                    <p className="text-xs text-neutral-500 max-w-sm mx-auto leading-relaxed">
+                      {activeReleaseDateObj.type === 'today'
+                        ? "All of today's appointment times have passed. Please select the next released date to see available slots."
+                        : 'There are currently no appointments available to pick for this date.'}
+                    </p>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {slotEntries.map(({ slot, timeString, slotQty, bookedAppts, bookedCount, remainingQty, isSlotFull }) => (
+                    <div
+                      key={slot.id}
+                      className={`bg-white border rounded-2xl p-4 shadow-2xs transition-all space-y-3 flex flex-col justify-between ${
+                        activeReleaseDateObj.type === 'scheduled'
+                          ? 'border-neutral-200 hover:border-amber-300'
+                          : 'border-neutral-200 hover:border-emerald-300'
+                      }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-700 text-xs font-bold font-mono">
+                              Slot #{slot.id}
+                            </span>
+                            <span className="px-2 py-1 rounded-lg bg-neutral-100 border border-neutral-200 text-neutral-600 text-[10px] font-bold font-mono">
+                              Qty: {slotQty}
+                            </span>
+                          </div>
+
+                          {isSlotFull ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 text-[11px] font-bold border border-purple-200/80">
+                              Full ({bookedCount}/{slotQty})
+                            </span>
+                          ) : bookedCount > 0 ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1ea74d] text-[11px] font-bold border border-emerald-200/80">
+                              {bookedCount}/{slotQty} Booked • {remainingQty} Left
+                            </span>
+                          ) : activeReleaseDateObj.type === 'scheduled' ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold border border-amber-200/80 flex items-center gap-1.5">
+                              <Clock className="w-3 h-3 text-amber-700" />
+                              <span>Scheduled</span>
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1ea74d] text-[11px] font-bold border border-emerald-200/80 flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1ea74d] animate-pulse" />
+                              <span>Released &amp; Open</span>
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <Clock className="w-4 h-4 text-[#1ea74d]" />
+                          <span className="text-lg font-black font-mono text-neutral-900">
+                            {timeString}
                           </span>
-                          <span className="px-2 py-1 rounded-lg bg-neutral-100 border border-neutral-200 text-neutral-600 text-[10px] font-bold font-mono">
-                            Qty: {slotQty}
+                          <span className="text-xs text-neutral-400 font-medium">
+                            (Qatar Time)
                           </span>
                         </div>
 
-                        {isSlotFull ? (
-                          <span className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 text-[11px] font-bold border border-purple-200/80">
-                            Full ({bookedCount}/{slotQty})
-                          </span>
-                        ) : bookedCount > 0 ? (
-                          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1ea74d] text-[11px] font-bold border border-emerald-200/80">
-                            {bookedCount}/{slotQty} Booked • {remainingQty} Left
-                          </span>
-                        ) : isSlotPassed ? (
-                          <span className="px-2.5 py-1 rounded-lg bg-neutral-100 text-neutral-500 text-[11px] font-bold border border-neutral-200">
-                            Passed • Closed
-                          </span>
+                        {bookedAppts.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {bookedAppts.map((bookedAppt) => (
+                              <div key={bookedAppt.id} className="bg-neutral-50 rounded-xl p-2.5 text-xs space-y-1 border border-neutral-200/60">
+                                <div className="flex items-center justify-between text-neutral-600 font-medium">
+                                  <span>Rider: <strong className="text-neutral-900">{bookedAppt.riderName || 'Assigned'}</strong></span>
+                                  <span className="font-mono text-neutral-500">Appt #{bookedAppt.appointmentNumber}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-neutral-600 font-medium">
+                                  <span>Bike: <strong className="text-emerald-700">{bookedAppt.bikePlate}</strong></span>
+                                  <span className="text-neutral-500">{bookedAppt.riderPhone}</span>
+                                </div>
+                                {bookedAppt.issues && (
+                                  <div className="pt-1 mt-1 border-t border-neutral-200/60 flex items-start gap-1.5 text-[11px] text-neutral-700">
+                                    <Wrench className="w-3 h-3 text-amber-600 shrink-0 mt-0.5" />
+                                    <span className="break-words">{bookedAppt.issues}</span>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         ) : activeReleaseDateObj.type === 'scheduled' ? (
-                          <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold border border-amber-200/80 flex items-center gap-1.5">
-                            <Clock className="w-3 h-3 text-amber-700" />
-                            <span>Scheduled</span>
-                          </span>
+                          <p className="text-xs text-neutral-500">
+                            {disableAppointments
+                              ? `Release paused until Disable Appointments is turned off (${slotQty} ${slotQty === 1 ? 'spot' : 'spots'}).`
+                              : `Scheduled to be released in ${formatCountdown(countdownSeconds)} (${slotQty} ${slotQty === 1 ? 'spot' : 'spots'}).`}
+                          </p>
                         ) : (
-                          <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#1ea74d] text-[11px] font-bold border border-emerald-200/80 flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#1ea74d] animate-pulse" />
-                            <span>Released &amp; Open</span>
-                          </span>
+                          <p className="text-xs text-neutral-500">
+                            Slot is published and open for up to {slotQty} {slotQty === 1 ? 'rider' : 'riders'}.
+                          </p>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 pt-1">
-                        <Clock className={`w-4 h-4 ${isSlotPassed ? 'text-neutral-400' : 'text-[#1ea74d]'}`} />
-                        <span className={`text-lg font-black font-mono ${isSlotPassed ? 'text-neutral-400 line-through' : 'text-neutral-900'}`}>
-                          {timeString}
-                        </span>
-                        <span className="text-xs text-neutral-400 font-medium">
-                          (Qatar Time)
-                        </span>
+                      <div className="pt-2 border-t border-neutral-100 flex items-center justify-end">
+                        {isSlotFull ? (
+                          <span className="text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
+                            Slot Full ({bookedCount}/{slotQty})
+                          </span>
+                        ) : activeReleaseDateObj.type === 'scheduled' ? (
+                          <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
+                            Scheduled ({slotQty} {slotQty === 1 ? 'spot' : 'spots'})
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-[#1ea74d] bg-emerald-50 px-2 py-0.5 rounded-md">
+                            {remainingQty} of {slotQty} Available
+                          </span>
+                        )}
                       </div>
-
-                      {bookedAppts.length > 0 ? (
-                        <div className="space-y-1.5">
-                          {bookedAppts.map((bookedAppt) => (
-                            <div key={bookedAppt.id} className="bg-neutral-50 rounded-xl p-2.5 text-xs space-y-1 border border-neutral-200/60">
-                              <div className="flex items-center justify-between text-neutral-600 font-medium">
-                                <span>Rider: <strong className="text-neutral-900">{bookedAppt.riderName || 'Assigned'}</strong></span>
-                                <span className="font-mono text-neutral-500">Appt #{bookedAppt.appointmentNumber}</span>
-                              </div>
-                              <div className="flex items-center justify-between text-neutral-600 font-medium">
-                                <span>Bike: <strong className="text-emerald-700">{bookedAppt.bikePlate}</strong></span>
-                                <span className="text-neutral-500">{bookedAppt.riderPhone}</span>
-                              </div>
-                              {bookedAppt.issues && (
-                                <div className="pt-1 mt-1 border-t border-neutral-200/60 flex items-start gap-1.5 text-[11px] text-neutral-700">
-                                  <Wrench className="w-3 h-3 text-amber-600 shrink-0 mt-0.5" />
-                                  <span className="break-words">{bookedAppt.issues}</span>
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      ) : isSlotPassed ? (
-                        <p className="text-xs text-neutral-400">
-                          {activeReleaseDateObj.availableCount === 0
-                            ? `Slot timing has passed for today (last slot was ${activeReleaseDateObj.lastSlotString}). Intake is closed.`
-                            : `Slot timing (${timeString}) has passed for today (Qatar Time is ${qatarLive.formattedClock}).`}
-                        </p>
-                      ) : activeReleaseDateObj.type === 'scheduled' ? (
-                        <p className="text-xs text-neutral-500">
-                          Scheduled to be released in {formatCountdown(countdownSeconds)} ({slotQty} {slotQty === 1 ? 'spot' : 'spots'}).
-                        </p>
-                      ) : (
-                        <p className="text-xs text-neutral-500">
-                          Slot is published and open for up to {slotQty} {slotQty === 1 ? 'rider' : 'riders'}.
-                        </p>
-                      )}
                     </div>
-
-                    <div className="pt-2 border-t border-neutral-100 flex items-center justify-end">
-
-                      {isSlotFull ? (
-                        <span className="text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md">
-                          Slot Full ({bookedCount}/{slotQty})
-                        </span>
-                      ) : isSlotPassed ? (
-                        <span className="text-[11px] font-semibold text-neutral-400 bg-neutral-100 px-2 py-0.5 rounded-md">
-                          0 Available (Passed)
-                        </span>
-                      ) : activeReleaseDateObj.type === 'scheduled' ? (
-                        <span className="text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md">
-                          Scheduled ({slotQty} {slotQty === 1 ? 'spot' : 'spots'})
-                        </span>
-                      ) : (
-                        <span className="text-[11px] font-bold text-[#1ea74d] bg-emerald-50 px-2 py-0.5 rounded-md">
-                          {remainingQty} of {slotQty} Available
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
