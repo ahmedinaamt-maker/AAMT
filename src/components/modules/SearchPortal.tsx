@@ -487,12 +487,12 @@ export function getOilRowStyle(kmDrivenNum: number = 0, idx: number): OilRowStyl
       badgeText: '> 3,000 KM',
     };
   }
-  // Normal rows (<= 3000 or first row / no diff): Light alternating row colors
+  // Normal rows (<= 3000 or first row / no diff): Clear alternating row colors
   const isEven = idx % 2 === 0;
   return {
     trClass: isEven
-      ? 'bg-white hover:bg-emerald-50/25 transition-colors'
-      : 'bg-neutral-50/80 hover:bg-emerald-50/35 transition-colors',
+      ? 'bg-white hover:bg-emerald-50/50 transition-colors'
+      : 'bg-neutral-200/70 hover:bg-emerald-100/55 transition-colors',
     textClass: 'text-neutral-800',
     kmPillClass: 'text-neutral-700',
     badgeText: null,
@@ -1589,15 +1589,15 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-100/80">
+            <tbody className="divide-y divide-neutral-200/80">
               {displayedRecords.map((row, idx) => {
                 const useZebra = isWithoutParts || isWithParts || isTyre;
                 const isAlt = rowAltFlags[idx];
                 const rowBgClass = useZebra
                   ? isAlt
-                    ? 'bg-emerald-50/80 hover:bg-emerald-100/60 transition-colors'
-                    : 'bg-white hover:bg-emerald-50/40 transition-colors'
-                  : 'hover:bg-neutral-50/60 transition-colors';
+                    ? 'bg-emerald-100/80 hover:bg-emerald-200/70 transition-colors'
+                    : 'bg-white hover:bg-emerald-50/70 transition-colors'
+                  : 'hover:bg-neutral-100/80 transition-colors';
 
                 return (
                   <tr key={idx} className={rowBgClass}>
@@ -2147,7 +2147,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-neutral-100/80">
+                      <tbody className="divide-y divide-neutral-200/80">
                         {displayRows.map((row, idx) => {
                           const rowStyle = getOilRowStyle(row.kmDrivenNum, idx);
                           return (
