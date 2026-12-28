@@ -1273,26 +1273,41 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
     const isWithParts = categoryKey === 'exported_reports';
     const isTyre = categoryKey === 'tire_change_record';
 
-    // Build distinct part names dropdown list from all records in With Parts results
-    const partCountMap = new Map<string, { label: string; count: number }>();
+    // Build distinct SKU-Part dropdown list from all records in With Parts results
+    const getRowPartMeta = (row: CloudflareHistoryRecord) => {
+      const rawPart = getCellRawValue(row, { key: 'item_name', fallbacks: ['itemName'] });
+      const partName = rawPart !== undefined && rawPart !== null ? String(rawPart).trim() : '';
+      const rawSku = getCellRawValue(row, { key: 'sku_no', fallbacks: ['skuNo', 'sku'] });
+      const skuTrimmed = rawSku !== undefined && rawSku !== null ? String(rawSku).trim() : '';
+      const sku = skuTrimmed && skuTrimmed !== '-' ? skuTrimmed : '';
+      const normKey = `${sku.toLowerCase()}||${partName.toLowerCase()}`;
+      const label = sku ? `${sku}-${partName}` : partName;
+      return { partName, sku, normKey, label };
+    };
+
+    const partCountMap = new Map<string, { label: string; partName: string; sku: string; count: number }>();
     if (isWithParts) {
       for (const row of records) {
-        const rawPart = getCellRawValue(row, { key: 'item_name', fallbacks: ['itemName'] });
-        const partLabel = rawPart !== undefined && rawPart !== null ? String(rawPart).trim() : '';
-        if (!partLabel) continue;
-        const normKey = partLabel.toLowerCase();
+        const { partName, sku, normKey, label } = getRowPartMeta(row);
+        if (!partName) continue;
         const existing = partCountMap.get(normKey);
         if (existing) {
           existing.count += 1;
         } else {
-          partCountMap.set(normKey, { label: partLabel, count: 1 });
+          partCountMap.set(normKey, { label, partName, sku, count: 1 });
         }
       }
     }
 
     const partOptions = Array.from(partCountMap.entries())
-      .map(([key, info]) => ({ key, label: info.label, count: info.count }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .map(([key, info]) => ({
+        key,
+        label: info.label,
+        partName: info.partName,
+        sku: info.sku,
+        count: info.count,
+      }))
+      .sort((a, b) => a.partName.localeCompare(b.partName) || a.sku.localeCompare(b.sku));
 
     const activePartKey =
       isWithParts && withPartsItemFilter !== 'all' && partCountMap.has(withPartsItemFilter)
@@ -1303,11 +1318,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
 
     const displayedRecords =
       isWithParts && activePartKey !== 'all'
-        ? records.filter((row) => {
-            const rawPart = getCellRawValue(row, { key: 'item_name', fallbacks: ['itemName'] });
-            const partLabel = rawPart !== undefined && rawPart !== null ? String(rawPart).trim().toLowerCase() : '';
-            return partLabel === activePartKey;
-          })
+        ? records.filter((row) => getRowPartMeta(row).normKey === activePartKey)
         : records;
 
     const sampleRecord = displayedRecords[0] || records[0];
@@ -1456,19 +1467,36 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                 const filteredPartOptions = menuQuery
                   ? partOptions
                       .map((part) => {
-                        const lower = part.label.toLowerCase();
+                        const lowerLabel = part.label.toLowerCase();
+                        const lowerName = part.partName.toLowerCase();
+                        const lowerSku = part.sku.toLowerCase();
                         let rank = -1;
-                        if (lower.startsWith(menuQuery)) {
+                        if (
+                          (lowerSku && lowerSku.startsWith(menuQuery)) ||
+                          lowerLabel.startsWith(menuQuery) ||
+                          lowerName.startsWith(menuQuery)
+                        ) {
                           rank = 0;
-                        } else if (wordPrefixRegex && wordPrefixRegex.test(lower)) {
+                        } else if (
+                          wordPrefixRegex &&
+                          (wordPrefixRegex.test(lowerName) || wordPrefixRegex.test(lowerLabel))
+                        ) {
                           rank = 1;
-                        } else if (menuQuery.length >= 2 && lower.includes(menuQuery)) {
+                        } else if (
+                          lowerLabel.includes(menuQuery) ||
+                          (menuQuery.length >= 2 && lowerName.includes(menuQuery))
+                        ) {
                           rank = 2;
                         }
                         return { part, rank };
                       })
                       .filter((entry) => entry.rank >= 0)
-                      .sort((a, b) => a.rank - b.rank || a.part.label.localeCompare(b.part.label))
+                      .sort(
+                        (a, b) =>
+                          a.rank - b.rank ||
+                          a.part.partName.localeCompare(b.part.partName) ||
+                          a.part.sku.localeCompare(b.part.sku)
+                      )
                       .map((entry) => entry.part)
                   : partOptions;
 
@@ -1499,7 +1527,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                               }
                             }
                           }}
-                          placeholder="Type to search parts..."
+                          placeholder="Type to search SKU or part..."
                           className="w-full pl-8 pr-7 py-1.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-medium text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-[#1ea74d] focus:bg-white transition-colors"
                         />
                         {withPartsMenuSearch && (
