@@ -599,6 +599,85 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
   }, [activeTab, selectedYear, searchedBike?.bikeNo, cfLoading]);
 
   const resultsEnterClass = getResultEnterClass(resultsTransition);
+
+  // Keyboard ArrowUp / ArrowDown navigation for results tables
+  const [activeTableRowIndex, setActiveTableRowIndex] = useState<number | null>(null);
+  const activeTableBodyRef = useRef<HTMLTableSectionElement | null>(null);
+
+  // Reset highlighted row when results dataset changes
+  useEffect(() => {
+    setActiveTableRowIndex(null);
+  }, [activeTab, selectedYear, searchedBike?.bikeNo, withPartsItemFilter, cfLoading]);
+
+  useEffect(() => {
+    const isTableTab =
+      activeTab === 'with_parts' ||
+      activeTab === 'without_parts' ||
+      activeTab === 'tyre' ||
+      activeTab === 'oil_change';
+
+    const handleTableKeyDown = (e: KeyboardEvent) => {
+      if (!isTableTab || !searchedBike || cfLoading) return;
+      if (
+        showOilModal ||
+        showTyreModal ||
+        showSettingsModal ||
+        showOilA4Modal ||
+        showWithPartsFilterMenu ||
+        showOilExportMenu
+      ) {
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const tbody = activeTableBodyRef.current;
+      if (!tbody) return;
+      const rows = tbody.querySelectorAll<HTMLTableRowElement>('tr');
+      if (rows.length === 0) return;
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveTableRowIndex((prev) => {
+          let next: number;
+          if (e.key === 'ArrowDown') {
+            next = prev === null ? 0 : Math.min(rows.length - 1, prev + 1);
+          } else {
+            next = prev === null ? rows.length - 1 : Math.max(0, prev - 1);
+          }
+          const targetRow = rows[next];
+          if (targetRow) {
+            targetRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+          return next;
+        });
+      } else if (e.key === 'Escape') {
+        setActiveTableRowIndex(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleTableKeyDown);
+    return () => window.removeEventListener('keydown', handleTableKeyDown);
+  }, [
+    activeTab,
+    searchedBike,
+    cfLoading,
+    showOilModal,
+    showTyreModal,
+    showSettingsModal,
+    showOilA4Modal,
+    showWithPartsFilterMenu,
+    showOilExportMenu,
+  ]);
   const [cfError, setCfError] = useState<string | null>(null);
   const [cfQueriedUrl, setCfQueriedUrl] = useState<string>('');
   const [cfLastChecked, setCfLastChecked] = useState<string | null>(null);
@@ -1643,18 +1722,26 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-neutral-200/80">
+            <tbody ref={activeTableBodyRef} className="divide-y divide-neutral-200/80">
               {displayedRecords.map((row, idx) => {
                 const useZebra = isWithoutParts || isWithParts || isTyre;
                 const isAlt = rowAltFlags[idx];
-                const rowBgClass = useZebra
+                const isRowActive = activeTableRowIndex === idx;
+                const rowBgClass = isRowActive
+                  ? 'bg-emerald-200/85 ring-2 ring-inset ring-[#1ea74d] transition-colors cursor-pointer'
+                  : useZebra
                   ? isAlt
-                    ? 'bg-emerald-100/80 hover:bg-emerald-200/70 transition-colors'
-                    : 'bg-white hover:bg-emerald-50/70 transition-colors'
-                  : 'hover:bg-neutral-100/80 transition-colors';
+                    ? 'bg-emerald-100/80 hover:bg-emerald-200/70 transition-colors cursor-pointer'
+                    : 'bg-white hover:bg-emerald-50/70 transition-colors cursor-pointer'
+                  : 'hover:bg-neutral-100/80 transition-colors cursor-pointer';
 
                 return (
-                  <tr key={idx} className={rowBgClass}>
+                  <tr
+                    key={idx}
+                    className={rowBgClass}
+                    aria-selected={isRowActive}
+                    onClick={() => setActiveTableRowIndex(idx)}
+                  >
                     {columnsToRender.map((col) => (
                       <td
                         key={col.key}
@@ -2204,11 +2291,19 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-neutral-200/80">
+                      <tbody ref={activeTableBodyRef} className="divide-y divide-neutral-200/80">
                         {displayRows.map((row, idx) => {
                           const rowStyle = getOilRowStyle(row.kmDrivenNum, idx);
+                          const isRowActive = activeTableRowIndex === idx;
                           return (
-                            <tr key={idx} className={rowStyle.trClass}>
+                            <tr
+                              key={idx}
+                              aria-selected={isRowActive}
+                              onClick={() => setActiveTableRowIndex(idx)}
+                              className={`${rowStyle.trClass} cursor-pointer ${
+                                isRowActive ? 'ring-2 ring-inset ring-[#1ea74d]' : ''
+                              }`}
+                            >
                               <td className={`py-2.5 sm:py-3 px-4 sm:px-5 text-xs sm:text-sm whitespace-nowrap ${rowStyle.textClass}`}>
                                 {row.formattedDate}
                               </td>
