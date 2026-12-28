@@ -7,6 +7,11 @@ import {
   ActiveModule,
   ScreenFlipPhase,
 } from './components/DashboardLayout';
+import {
+  ScreenTransitionId,
+  pickRandomTransition,
+  getTransitionClass,
+} from './utils/screenTransitions';
 import { PortalModulesGrid } from './components/PortalModulesGrid';
 import { SearchPortal } from './components/modules/SearchPortal';
 import { AppointmentDesk } from './components/modules/AppointmentDesk';
@@ -102,6 +107,10 @@ export default function App() {
   const pageLayerRef = useRef<HTMLDivElement>(null);
   const [viewFlipPhase, setViewFlipPhase] = useState<ScreenFlipPhase>('idle');
   const [moduleFlipPhase, setModuleFlipPhase] = useState<ScreenFlipPhase>('idle');
+  const [viewTransition, setViewTransition] = useState<ScreenTransitionId>('flip-y');
+  const [moduleTransition, setModuleTransition] = useState<ScreenTransitionId>('flip-y');
+  const viewTransitionRef = useRef<ScreenTransitionId>('flip-y');
+  const moduleTransitionRef = useRef<ScreenTransitionId>('flip-y');
   const viewFlipTimerRef = useRef<number | null>(null);
   const moduleFlipTimerRef = useRef<number | null>(null);
   const isLoggingOutRef = useRef(false);
@@ -158,6 +167,9 @@ export default function App() {
       return;
     }
 
+    const nextTransition = pickRandomTransition(viewTransitionRef.current);
+    viewTransitionRef.current = nextTransition;
+    setViewTransition(nextTransition);
     setViewFlipPhase(direction === 'forward' ? 'out-forward' : 'out-back');
     viewFlipTimerRef.current = window.setTimeout(() => {
       beforeSwap?.();
@@ -194,6 +206,9 @@ export default function App() {
       return;
     }
 
+    const nextTransition = pickRandomTransition(moduleTransitionRef.current);
+    moduleTransitionRef.current = nextTransition;
+    setModuleTransition(nextTransition);
     const direction = nextMod === 'grid' ? 'back' : 'forward';
     setModuleFlipPhase(direction === 'forward' ? 'out-forward' : 'out-back');
     moduleFlipTimerRef.current = window.setTimeout(() => {
@@ -669,16 +684,7 @@ export default function App() {
 
   const activeBaysCount = bays.filter((b) => b.status === 'Occupied').length;
 
-  const viewFlipClass =
-    viewFlipPhase === 'out-forward'
-      ? 'animate-screen-flip-out-forward'
-      : viewFlipPhase === 'in-forward'
-      ? 'animate-screen-flip-in-forward'
-      : viewFlipPhase === 'out-back'
-      ? 'animate-screen-flip-out-back'
-      : viewFlipPhase === 'in-back'
-      ? 'animate-screen-flip-in-back'
-      : '';
+  const viewFlipClass = getTransitionClass(viewTransition, viewFlipPhase);
 
   return (
     <div
@@ -737,6 +743,7 @@ export default function App() {
               isDarkTheme={isDarkTheme}
               onToggleDarkTheme={handleToggleDarkTheme}
               moduleFlipPhase={moduleFlipPhase}
+              moduleTransition={moduleTransition}
             >
               {/* Home View: PORTAL MODULES GRID */}
               {activeModule === 'grid' && (

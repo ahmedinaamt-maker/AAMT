@@ -28,6 +28,12 @@ import { YouTubeTVPlaylist } from './YouTubeTVPlaylist';
 import { WorkshopTvDisplay } from './WorkshopTvDisplay';
 import { ServicedTodayDialog } from './ServicedTodayDialog';
 import {
+  ScreenTransitionId,
+  TransitionPhase,
+  pickRandomTransition,
+  getTransitionClass,
+} from '../../utils/screenTransitions';
+import {
   subscribeToFirebaseAuth,
   getCurrentFirebaseAuthUser,
 } from '../../services/firebaseAuthUserService';
@@ -243,6 +249,13 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   const [showTvDisplay, setShowTvDisplay] = useState(false);
   const [flipPhase, setFlipPhase] = useState<DashboardFlipPhase>('idle');
   const flipTimerRef = React.useRef<number | null>(null);
+  const [queueTransition, setQueueTransition] = useState<ScreenTransitionId>('flip-y');
+  const queueTransitionRef = React.useRef<ScreenTransitionId>('flip-y');
+  const pickNextQueueTransition = () => {
+    const next = pickRandomTransition(queueTransitionRef.current);
+    queueTransitionRef.current = next;
+    setQueueTransition(next);
+  };
 
   useEffect(() => {
     document.body.dataset.tvMode = showTvDisplay ? 'true' : 'false';
@@ -262,6 +275,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   const handleFlipToYoutube = () => {
     if (flipPhase !== 'idle' || showYouTubePlaylist) return;
     if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+    pickNextQueueTransition();
     setFlipPhase('out-to-yt');
     flipTimerRef.current = window.setTimeout(() => {
       setShowYouTubePlaylist(true);
@@ -277,6 +291,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
   const handleFlipBackToQueue = () => {
     if (flipPhase !== 'idle' || !showYouTubePlaylist) return;
     if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+    pickNextQueueTransition();
     setFlipPhase('out-to-queue');
     flipTimerRef.current = window.setTimeout(() => {
       setShowYouTubePlaylist(false);
@@ -291,6 +306,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
 
   const handleFlipToTvDisplay = () => {
     if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+    pickNextQueueTransition();
     setFlipPhase('out-to-tv');
     flipTimerRef.current = window.setTimeout(() => {
       setShowYouTubePlaylist(false);
@@ -306,6 +322,7 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
 
   const handleFlipExitTvDisplay = () => {
     if (flipTimerRef.current !== null) window.clearTimeout(flipTimerRef.current);
+    pickNextQueueTransition();
     setFlipPhase('out-from-tv');
     flipTimerRef.current = window.setTimeout(() => {
       setShowTvDisplay(false);
@@ -1356,16 +1373,18 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
     }
   };
 
-  const flipAnimationClass =
+  const mappedFlipPhase: TransitionPhase =
     flipPhase === 'out-to-yt' || flipPhase === 'out-to-tv'
-      ? 'animate-dashboard-flip-out-forward'
+      ? 'out-forward'
       : flipPhase === 'in-to-yt' || flipPhase === 'in-to-tv'
-      ? 'animate-dashboard-flip-in-forward'
+      ? 'in-forward'
       : flipPhase === 'out-to-queue' || flipPhase === 'out-from-tv'
-      ? 'animate-dashboard-flip-out-back'
+      ? 'out-back'
       : flipPhase === 'in-to-queue' || flipPhase === 'in-from-tv'
-      ? 'animate-dashboard-flip-in-back'
-      : '';
+      ? 'in-back'
+      : 'idle';
+
+  const flipAnimationClass = getTransitionClass(queueTransition, mappedFlipPhase);
 
   if (showTvDisplay) {
     return (

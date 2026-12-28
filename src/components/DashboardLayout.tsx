@@ -7,6 +7,11 @@ import { AuthUser } from '../types';
 import { BRAND_LOGO_URL } from '../assets/brandLogo';
 import { GarageSideMenu } from './GarageSideMenu';
 import { ChangeAccountCredentialsModal } from './ChangeAccountCredentialsModal';
+import {
+  ScreenTransitionId,
+  TransitionPhase,
+  getTransitionClass,
+} from '../utils/screenTransitions';
 
 export type ActiveModule = 
   | 'search'
@@ -18,7 +23,7 @@ export type ActiveModule =
   | 'queue';
 
 export type DashboardViewMode = ActiveModule | 'grid';
-export type ScreenFlipPhase = 'idle' | 'out-forward' | 'in-forward' | 'out-back' | 'in-back';
+export type ScreenFlipPhase = TransitionPhase;
 
 interface DashboardLayoutProps {
   user: AuthUser;
@@ -35,6 +40,7 @@ interface DashboardLayoutProps {
   isDarkTheme: boolean;
   onToggleDarkTheme: () => void;
   moduleFlipPhase?: ScreenFlipPhase;
+  moduleTransition?: ScreenTransitionId;
   children: React.ReactNode;
 }
 
@@ -47,21 +53,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   isDarkTheme,
   onToggleDarkTheme,
   moduleFlipPhase = 'idle',
+  moduleTransition = 'flip-y',
   children,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
-  const moduleFlipClass =
-    moduleFlipPhase === 'out-forward'
-      ? 'animate-screen-flip-out-forward'
-      : moduleFlipPhase === 'in-forward'
-      ? 'animate-screen-flip-in-forward'
-      : moduleFlipPhase === 'out-back'
-      ? 'animate-screen-flip-out-back'
-      : moduleFlipPhase === 'in-back'
-      ? 'animate-screen-flip-in-back'
-      : '';
+  const moduleFlipClass = getTransitionClass(moduleTransition, moduleFlipPhase);
 
   return (
     <div className="min-h-screen bg-transparent text-neutral-900 flex flex-col selection:bg-[#1ea74d] selection:text-white relative z-10">

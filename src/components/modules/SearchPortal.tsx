@@ -40,6 +40,11 @@ import {
 } from 'lucide-react';
 import { TireMileageCalculatorModal } from './TireMileageCalculatorModal';
 import {
+  ScreenTransitionId,
+  pickRandomTransition,
+  getResultEnterClass,
+} from '../../utils/screenTransitions';
+import {
   OilHistoryA4ReportModal,
   downloadOilHistoryStyledExcel,
   downloadOilHistoryCSV,
@@ -576,6 +581,24 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
   // Cloudflare Worker API Integration State
   const [cfHistory, setCfHistory] = useState<CloudflareHistoryRecord[]>([]);
   const [cfLoading, setCfLoading] = useState<boolean>(false);
+
+  // Randomized entrance transition across 10 animations for results tables
+  const [resultsTransition, setResultsTransition] = useState<ScreenTransitionId>(() =>
+    pickRandomTransition()
+  );
+  const resultsTransitionRef = useRef<ScreenTransitionId>(resultsTransition);
+  const [resultsAnimKey, setResultsAnimKey] = useState<number>(0);
+
+  useEffect(() => {
+    if (cfLoading) return;
+    if (!searchedBike) return;
+    const next = pickRandomTransition(resultsTransitionRef.current);
+    resultsTransitionRef.current = next;
+    setResultsTransition(next);
+    setResultsAnimKey((k) => k + 1);
+  }, [activeTab, selectedYear, searchedBike?.bikeNo, cfLoading]);
+
+  const resultsEnterClass = getResultEnterClass(resultsTransition);
   const [cfError, setCfError] = useState<string | null>(null);
   const [cfQueriedUrl, setCfQueriedUrl] = useState<string>('');
   const [cfLastChecked, setCfLastChecked] = useState<string | null>(null);
@@ -1362,7 +1385,10 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
     });
 
     return (
-      <div className="w-fit min-w-[min(100%,460px)] max-w-full mx-auto pb-16">
+      <div
+        key={`cf-table-${activeTab}-${selectedYear}-${resultsAnimKey}`}
+        className={`w-fit min-w-[min(100%,460px)] max-w-full mx-auto pb-16 ${resultsEnterClass}`}
+      >
         {/* Sub-header / metadata toolbar aligned with centered table */}
         <div className="flex items-center justify-between mb-2.5 text-xs text-neutral-500 px-1 flex-wrap gap-2">
           <div className="flex items-center gap-2 flex-wrap">
@@ -1979,7 +2005,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
         </div>
       ) : (
         /* Populated Bike Record Details */
-        <div className="w-full">
+        <div className="w-full screen-flip-stage overflow-x-hidden">
           {/* Vehicle Info Card - only shown for photos tab */}
           {activeTab === 'photos' && (
             <div className="bg-neutral-50 border border-neutral-200/90 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -2015,7 +2041,10 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                   </p>
                 </div>
               ) : displayRows.length > 0 ? (
-                <div className="w-fit min-w-[min(100%,460px)] max-w-full mx-auto">
+                <div
+                  key={`oil-table-${selectedYear}-${resultsAnimKey}`}
+                  className={`w-fit min-w-[min(100%,460px)] max-w-full mx-auto ${resultsEnterClass}`}
+                >
                   {/* Sub-header / metadata toolbar + Oil Export button aligned to table width */}
                   <div className="flex items-center justify-between mb-2.5 text-xs text-neutral-500 px-1 flex-wrap gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
