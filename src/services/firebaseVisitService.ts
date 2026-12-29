@@ -14,7 +14,10 @@ import {
   ENTRY_MILLIS_KEYS,
   PICKUP_MILLIS_KEYS,
   PICKUP_TIME_KEYS,
+  SERVICE_START_MILLIS_KEYS,
+  SERVICE_START_TIME_KEYS,
   filterVisitsLast90Days,
+  formatQueueDate,
   parseSingleActiveQueueRecord,
   parseSingleInProgressRecord,
   parseSingleReadyRecord,
@@ -65,10 +68,13 @@ export interface UnifiedVisitRecord {
   pickupTime?: string;
   durationMinutes?: number;
   entryTimeMillis?: number;
+  serviceStartTimeMillis?: number;
   completionTimeMillis?: number;
   pickupTimeMillis?: number;
+  serviceStartTime?: string;
   turnaroundText?: string;
   formattedArrivalTime?: string;
+  formattedServiceStartTime?: string;
   formattedCompletionTime?: string;
   year?: number;
   raw: any;
@@ -128,7 +134,7 @@ export function visitMatchesBike(record: any, bikeQuery: string): boolean {
 }
 
 /**
- * Formats duration in minutes into a human-readable string (e.g. "3 mins", "1 hr 15 mins", "2d 4h")
+ * Formats duration in minutes into a human-readable string (e.g. "3 mins", "1h 15m", "113h 49m")
  */
 export function formatDuration(durationMinutes?: number): string {
   if (durationMinutes === undefined || durationMinutes === null) return '-';
@@ -138,12 +144,7 @@ export function formatDuration(durationMinutes?: number): string {
   if (mins < 60) return `${mins} ${mins === 1 ? 'min' : 'mins'}`;
   const hours = Math.floor(mins / 60);
   const remainingMins = mins % 60;
-  if (hours < 24) {
-    return remainingMins > 0 ? `${hours}h ${remainingMins}m` : `${hours}h`;
-  }
-  const days = Math.floor(hours / 24);
-  const remainingHours = hours % 24;
-  return remainingHours > 0 ? `${days}d ${remainingHours}h` : `${days}d`;
+  return remainingMins > 0 ? `${hours}h ${remainingMins}m` : `${hours}h`;
 }
 
 /**
@@ -355,7 +356,6 @@ export async function fetchCombinedVisitHistory(
     const entryMillis = parsed.entryTimeMillis;
     const dateStr = parsed.date;
     const arrivalTime = parsed.arrivalTime;
-    const compTimeStr = String(val?.completionTime || parsed.serviceStartTime || arrivalTime);
     const nowMillis = Date.now();
     const durationMins =
       val?.durationMinutes !== undefined
@@ -382,12 +382,22 @@ export async function fetchCombinedVisitHistory(
         partsList: [],
         amount: 0,
         arrivalTime,
-        completionTime: compTimeStr,
+        serviceStartTime: parsed.serviceStartTime,
+        completionTime: undefined,
         formattedArrivalTime: formatVisitDateTime(dateStr, arrivalTime),
-        formattedCompletionTime: formatVisitDateTime(dateStr, compTimeStr),
+        formattedServiceStartTime: parsed.serviceStartTime
+          ? formatVisitDateTime(
+              parsed.serviceStartTimeMillis
+                ? formatQueueDate(new Date(parsed.serviceStartTimeMillis))
+                : dateStr,
+              parsed.serviceStartTime
+            )
+          : undefined,
+        formattedCompletionTime: undefined,
         durationMinutes: durationMins,
         turnaroundText: formatDuration(durationMins),
         entryTimeMillis: entryMillis,
+        serviceStartTimeMillis: parsed.serviceStartTimeMillis,
         raw: val,
       });
     }
@@ -429,12 +439,25 @@ export async function fetchCombinedVisitHistory(
         partsList: [],
         amount: 0,
         arrivalTime,
+        serviceStartTime: parsed.serviceStartTime,
         completionTime,
         formattedArrivalTime: formatVisitDateTime(dateStr, arrivalTime),
-        formattedCompletionTime: formatVisitDateTime(dateStr, completionTime),
+        formattedServiceStartTime: parsed.serviceStartTime
+          ? formatVisitDateTime(
+              parsed.serviceStartTimeMillis
+                ? formatQueueDate(new Date(parsed.serviceStartTimeMillis))
+                : dateStr,
+              parsed.serviceStartTime
+            )
+          : undefined,
+        formattedCompletionTime: formatVisitDateTime(
+          compMillis ? formatQueueDate(new Date(compMillis)) : dateStr,
+          completionTime
+        ),
         durationMinutes: durationMins,
         turnaroundText: formatDuration(durationMins),
         entryTimeMillis: entryMillis,
+        serviceStartTimeMillis: parsed.serviceStartTimeMillis,
         completionTimeMillis: compMillis,
         raw: val,
       });
@@ -480,6 +503,20 @@ export async function fetchCombinedVisitHistory(
           : Math.max(1, Math.round((compMillis - entryMillis) / 60000));
       const fingerprint = `${bikeNo}_${entryMillis}`;
 
+      const detectedServiceStart = pickMillis(val, SERVICE_START_MILLIS_KEYS, {
+        excludePattern: /ready|complet|pick|announc|updat|modif|expir/i,
+      });
+      const hasExplicitServiceStart = SERVICE_START_TIME_KEYS.some((k) => Boolean(val[k]));
+      const serviceStartTime =
+        detectedServiceStart !== undefined || hasExplicitServiceStart
+          ? pickTimeString(val, SERVICE_START_TIME_KEYS, detectedServiceStart)
+          : undefined;
+      const arrivalDateStr = detectedEntry ? formatQueueDate(new Date(detectedEntry)) : dateStr;
+      const serviceStartDateStr = detectedServiceStart
+        ? formatQueueDate(new Date(detectedServiceStart))
+        : arrivalDateStr;
+      const completionDateStr = detectedComp ? formatQueueDate(new Date(detectedComp)) : dateStr;
+
       if (!seenIds.has(id) && !seenFingerprints.has(fingerprint)) {
         seenIds.add(id);
         seenFingerprints.add(fingerprint);
@@ -499,13 +536,18 @@ export async function fetchCombinedVisitHistory(
           partsList: [],
           amount: 0,
           arrivalTime,
+          serviceStartTime,
           completionTime,
           pickupTime: pickTimeString(val, PICKUP_TIME_KEYS, detectedPickup ?? compMillis),
-          formattedArrivalTime: formatVisitDateTime(dateStr, arrivalTime),
-          formattedCompletionTime: formatVisitDateTime(dateStr, completionTime),
+          formattedArrivalTime: formatVisitDateTime(arrivalDateStr, arrivalTime),
+          formattedServiceStartTime: serviceStartTime
+            ? formatVisitDateTime(serviceStartDateStr, serviceStartTime)
+            : undefined,
+          formattedCompletionTime: formatVisitDateTime(completionDateStr, completionTime),
           durationMinutes: durationMins,
           turnaroundText: formatDuration(durationMins),
           entryTimeMillis: entryMillis,
+          serviceStartTimeMillis: detectedServiceStart,
           completionTimeMillis: compMillis,
           pickupTimeMillis: detectedPickup,
           raw: val,

@@ -8,7 +8,47 @@ export type ScreenTransitionId =
   | 'tilt-glide'
   | 'blur-focus'
   | 'cube-turn'
-  | 'drop-bounce';
+  | 'drop-bounce'
+  | 'flip-diag-a'
+  | 'flip-diag-b'
+  | 'hinge-top'
+  | 'hinge-bottom'
+  | 'hinge-right'
+  | 'book-turn'
+  | 'card-deal'
+  | 'snap-left'
+  | 'snap-right'
+  | 'glide-diag-up'
+  | 'glide-diag-down'
+  | 'zoom-out-settle'
+  | 'zoom-in-punch'
+  | 'stretch-x'
+  | 'stretch-y'
+  | 'squash-pop'
+  | 'skew-whip-x'
+  | 'skew-whip-y'
+  | 'roll-cw'
+  | 'roll-ccw'
+  | 'spiral-in'
+  | 'pendulum-swing'
+  | 'carousel-arc'
+  | 'origami-fold'
+  | 'curtain-wipe-x'
+  | 'curtain-wipe-y'
+  | 'iris-circle'
+  | 'diamond-wipe'
+  | 'split-center-x'
+  | 'split-center-y'
+  | 'slats-blind'
+  | 'zoom-blur-out'
+  | 'tilt-blur'
+  | 'fade-pure'
+  | 'lift-shadow'
+  | 'glide-curve-up'
+  | 'glide-curve-down'
+  | 'float-sway'
+  | 'pop-elastic'
+  | 'flip-double';
 
 export type TransitionPhase = 'idle' | 'out-forward' | 'in-forward' | 'out-back' | 'in-back';
 
@@ -23,6 +63,46 @@ export const SCREEN_TRANSITION_IDS: readonly ScreenTransitionId[] = [
   'blur-focus',
   'cube-turn',
   'drop-bounce',
+  'flip-diag-a',
+  'flip-diag-b',
+  'hinge-top',
+  'hinge-bottom',
+  'hinge-right',
+  'book-turn',
+  'card-deal',
+  'snap-left',
+  'snap-right',
+  'glide-diag-up',
+  'glide-diag-down',
+  'zoom-out-settle',
+  'zoom-in-punch',
+  'stretch-x',
+  'stretch-y',
+  'squash-pop',
+  'skew-whip-x',
+  'skew-whip-y',
+  'roll-cw',
+  'roll-ccw',
+  'spiral-in',
+  'pendulum-swing',
+  'carousel-arc',
+  'origami-fold',
+  'curtain-wipe-x',
+  'curtain-wipe-y',
+  'iris-circle',
+  'diamond-wipe',
+  'split-center-x',
+  'split-center-y',
+  'slats-blind',
+  'zoom-blur-out',
+  'tilt-blur',
+  'fade-pure',
+  'lift-shadow',
+  'glide-curve-up',
+  'glide-curve-down',
+  'float-sway',
+  'pop-elastic',
+  'flip-double',
 ] as const;
 
 export function pickRandomTransition(previous?: ScreenTransitionId | null): ScreenTransitionId {

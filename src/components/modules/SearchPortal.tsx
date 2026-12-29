@@ -2685,17 +2685,29 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                     {allVisits.map((visit, vIdx) => {
                       // Chronological visit number: oldest visit is #1, latest is #N
                       const visitNumber = allVisits.length - vIdx;
-                      const isQueued = visit.status?.toUpperCase() === 'QUEUED';
-                      const completionDisplay = isQueued
+                      const statusUpper = (visit.status || 'READY').toUpperCase();
+                      const isQueued = statusUpper === 'QUEUED';
+                      const isInProgress = statusUpper === 'IN_PROGRESS';
+                      const completionDisplay = isInProgress
+                        ? '-'
+                        : isQueued
                         ? 'In Service (Active)'
                         : (visit.formattedCompletionTime || (visit.completionTime ? formatVisitDateTime(visit.date, visit.completionTime) : 'In Service (Active)'));
                       
                       const arrivalDisplay = visit.formattedArrivalTime || formatVisitDateTime(visit.date, visit.arrivalTime || 'Just now');
+                      const statusPillClass =
+                        statusUpper === 'PICKED'
+                          ? 'bg-sky-50 text-sky-600'
+                          : statusUpper === 'IN_PROGRESS'
+                          ? 'bg-cyan-50 text-cyan-700'
+                          : statusUpper === 'QUEUED'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-[#dcfce7] text-[#15803d]';
 
                       return (
                         <div
                           key={visit.id || vIdx}
-                          className="rounded-2xl border border-neutral-200/90 p-5 bg-white shadow-2xs space-y-4"
+                          className="rounded-2xl border border-neutral-200/90 p-5 bg-white shadow-2xs space-y-3.5"
                         >
                           {/* Top Row: Circular number badge + Visit Title + Status Pill */}
                           <div className="flex items-center justify-between">
@@ -2708,13 +2720,17 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                               </h5>
                             </div>
 
-                            <span className="px-3 py-1 rounded-md bg-[#dcfce7] text-[#15803d] font-bold text-xs uppercase tracking-wide">
+                            <span className={`px-3 py-1 rounded-md font-bold text-xs uppercase tracking-wide ${statusPillClass}`}>
                               {visit.status || 'READY'}
                             </span>
                           </div>
 
-                          {/* Two Columns Grid: ARRIVAL TIME & COMPLETION TIME */}
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                          {/* Timestamps Grid: ARRIVAL TIME | STARTED SERVICING (center) | READY / COMPLETION */}
+                          <div
+                            className={`grid grid-cols-1 ${
+                              visit.formattedServiceStartTime ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                            } gap-4 pt-1`}
+                          >
                             <div>
                               <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
                                 ARRIVAL TIME
@@ -2724,19 +2740,32 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                               </span>
                             </div>
 
-                            <div>
-                              <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
-                                COMPLETION TIME
-                              </span>
-                              <span className="text-sm font-bold text-neutral-900 font-mono">
-                                {completionDisplay}
-                              </span>
+                            {visit.formattedServiceStartTime && (
+                              <div className="sm:text-center">
+                                <span className="text-[11px] font-bold text-cyan-600 uppercase tracking-wider block mb-1">
+                                  STARTED SERVICING
+                                </span>
+                                <span className="text-sm font-bold text-cyan-600 font-mono">
+                                  {visit.formattedServiceStartTime}
+                                </span>
+                              </div>
+                            )}
+
+                            <div className={visit.formattedServiceStartTime ? 'sm:text-right' : ''}>
+                              <div className={isInProgress ? 'inline-flex flex-col items-center' : ''}>
+                                <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
+                                  READY / COMPLETION
+                                </span>
+                                <span className="text-sm font-bold text-neutral-900 font-mono">
+                                  {completionDisplay}
+                                </span>
+                              </div>
                             </div>
                           </div>
 
                           {/* Bottom Turnaround Row: Shown if not QUEUED and turnaround duration available */}
                           {!isQueued && visit.turnaroundText && (
-                            <div className="flex items-center gap-2 pt-1 text-[#16a34a] font-semibold text-xs">
+                            <div className="flex items-center gap-2 pt-0.5 text-[#16a34a] font-semibold text-xs">
                               <Calendar className="w-4 h-4 stroke-[2.2] text-[#16a34a]" />
                               <span>Total Turnaround Time: {visit.turnaroundText}</span>
                             </div>

@@ -726,5 +726,366 @@ body[data-tv-mode="true"] .garage-ambient-layer {
 .animate-st-drop-bounce-in-back { will-change: transform, opacity; animation: st-drop-bounce-in-back 0.36s cubic-bezier(0.2, 0.85, 0.3, 1.05) forwards; }
 .animate-st-drop-bounce-table-in { will-change: transform, opacity; animation: st-drop-bounce-in-fwd 0.46s cubic-bezier(0.2, 0.85, 0.3, 1.05) both; }
 
+/* 11. flip-diag-a: Diagonal 3D Flip (NW-SE) */
+@keyframes st-flip-diag-a-out-fwd { 0% { opacity: 1; transform: rotate3d(1, 1, 0, 0deg) scale(1); } 100% { opacity: 0.08; transform: rotate3d(1, 1, 0, -68deg) scale(0.94); } }
+@keyframes st-flip-diag-a-in-fwd { 0% { opacity: 0.08; transform: rotate3d(1, 1, 0, 68deg) scale(0.94); } 100% { opacity: 1; transform: rotate3d(1, 1, 0, 0deg) scale(1); } }
+.animate-st-flip-diag-a-out-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-a-out-fwd 0.21s cubic-bezier(0.45, 0, 0.85, 0.45) forwards; }
+.animate-st-flip-diag-a-in-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-a-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-flip-diag-a-out-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-a-in-fwd 0.21s reverse cubic-bezier(0.45, 0, 0.85, 0.45) forwards; }
+.animate-st-flip-diag-a-in-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-a-out-fwd 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-flip-diag-a-table-in { transform-origin: 50% 15%; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-a-in-fwd 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 12. flip-diag-b: Diagonal 3D Flip (NE-SW) */
+@keyframes st-flip-diag-b-out-fwd { 0% { opacity: 1; transform: rotate3d(1, -1, 0, 0deg) scale(1); } 100% { opacity: 0.08; transform: rotate3d(1, -1, 0, 68deg) scale(0.94); } }
+@keyframes st-flip-diag-b-in-fwd { 0% { opacity: 0.08; transform: rotate3d(1, -1, 0, -68deg) scale(0.94); } 100% { opacity: 1; transform: rotate3d(1, -1, 0, 0deg) scale(1); } }
+.animate-st-flip-diag-b-out-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-b-out-fwd 0.21s cubic-bezier(0.45, 0, 0.85, 0.45) forwards; }
+.animate-st-flip-diag-b-in-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-b-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-flip-diag-b-out-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-b-in-fwd 0.21s reverse cubic-bezier(0.45, 0, 0.85, 0.45) forwards; }
+.animate-st-flip-diag-b-in-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-b-out-fwd 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-flip-diag-b-table-in { transform-origin: 50% 15%; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-diag-b-in-fwd 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 13. hinge-top: Top Hinge Trapdoor */
+@keyframes st-hinge-top-out-fwd { 0% { opacity: 1; transform: rotateX(0deg); } 100% { opacity: 0; transform: rotateX(-52deg) translateY(-16px); } }
+@keyframes st-hinge-top-in-fwd { 0% { opacity: 0; transform: rotateX(-52deg) translateY(-16px); } 100% { opacity: 1; transform: rotateX(0deg) translateY(0); } }
+.animate-st-hinge-top-out-forward { transform-origin: 50% 0%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-top-out-fwd 0.21s ease-in forwards; }
+.animate-st-hinge-top-in-forward { transform-origin: 50% 0%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-top-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-hinge-top-out-back { transform-origin: 50% 0%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-top-out-fwd 0.21s ease-in forwards; }
+.animate-st-hinge-top-in-back { transform-origin: 50% 0%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-top-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-hinge-top-table-in { transform-origin: 50% 0%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-top-in-fwd 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 14. hinge-bottom: Bottom Hinge Fold */
+@keyframes st-hinge-bottom-out-fwd { 0% { opacity: 1; transform: rotateX(0deg); } 100% { opacity: 0; transform: rotateX(48deg) translateY(16px); } }
+@keyframes st-hinge-bottom-in-fwd { 0% { opacity: 0; transform: rotateX(48deg) translateY(16px); } 100% { opacity: 1; transform: rotateX(0deg) translateY(0); } }
+.animate-st-hinge-bottom-out-forward { transform-origin: 50% 100%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-bottom-out-fwd 0.21s ease-in forwards; }
+.animate-st-hinge-bottom-in-forward { transform-origin: 50% 100%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-bottom-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-hinge-bottom-out-back { transform-origin: 50% 100%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-bottom-out-fwd 0.21s ease-in forwards; }
+.animate-st-hinge-bottom-in-back { transform-origin: 50% 100%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-bottom-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-hinge-bottom-table-in { transform-origin: 50% 100%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-bottom-in-fwd 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 15. hinge-right: Right Gate Swing */
+@keyframes st-hinge-right-out-fwd { 0% { opacity: 1; transform: rotateY(0deg); } 100% { opacity: 0; transform: rotateY(40deg) translateX(18px); } }
+@keyframes st-hinge-right-in-fwd { 0% { opacity: 0; transform: rotateY(-40deg) translateX(-18px); } 100% { opacity: 1; transform: rotateY(0deg) translateX(0); } }
+.animate-st-hinge-right-out-forward { transform-origin: 100% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-right-out-fwd 0.21s ease-in forwards; }
+.animate-st-hinge-right-in-forward { transform-origin: 100% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-right-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-hinge-right-out-back { transform-origin: 0% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-right-in-fwd 0.21s reverse ease-in forwards; }
+.animate-st-hinge-right-in-back { transform-origin: 0% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-right-out-fwd 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-hinge-right-table-in { transform-origin: 100% 20%; backface-visibility: hidden; will-change: transform, opacity; animation: st-hinge-right-in-fwd 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 16. book-turn: Book Page Turn */
+@keyframes st-book-turn-out-fwd { 0% { opacity: 1; transform: rotateY(0deg) scale(1); } 100% { opacity: 0; transform: rotateY(-78deg) scale(0.92); } }
+@keyframes st-book-turn-in-fwd { 0% { opacity: 0; transform: rotateY(32deg) scale(0.96); } 100% { opacity: 1; transform: rotateY(0deg) scale(1); } }
+.animate-st-book-turn-out-forward { transform-origin: 0% 50%; backface-visibility: hidden; will-change: transform, opacity; animation: st-book-turn-out-fwd 0.21s cubic-bezier(0.45, 0, 0.85, 0.45) forwards; }
+.animate-st-book-turn-in-forward { transform-origin: 0% 50%; backface-visibility: hidden; will-change: transform, opacity; animation: st-book-turn-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-book-turn-out-back { transform-origin: 100% 50%; backface-visibility: hidden; will-change: transform, opacity; animation: st-book-turn-in-fwd 0.21s reverse ease-in forwards; }
+.animate-st-book-turn-in-back { transform-origin: 100% 50%; backface-visibility: hidden; will-change: transform, opacity; animation: st-book-turn-out-fwd 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-book-turn-table-in { transform-origin: 0% 30%; backface-visibility: hidden; will-change: transform, opacity; animation: st-book-turn-in-fwd 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 17. card-deal: Card Deal Toss */
+@keyframes st-card-deal-out-fwd { 0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); } 100% { opacity: 0; transform: translate3d(-90px, -24px, 0) rotate(-6deg) scale(0.92); } }
+@keyframes st-card-deal-in-fwd { 0% { opacity: 0; transform: translate3d(88px, -28px, 0) rotate(5deg) scale(0.9); } 100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); } }
+.animate-st-card-deal-out-forward { will-change: transform, opacity; animation: st-card-deal-out-fwd 0.21s ease-in forwards; }
+.animate-st-card-deal-in-forward { will-change: transform, opacity; animation: st-card-deal-in-fwd 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-card-deal-out-back { will-change: transform, opacity; animation: st-card-deal-in-fwd 0.21s reverse ease-in forwards; }
+.animate-st-card-deal-in-back { will-change: transform, opacity; animation: st-card-deal-out-fwd 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-card-deal-table-in { will-change: transform, opacity; animation: st-card-deal-in-fwd 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 18. snap-left: Fast Snap Left */
+@keyframes st-snap-left-out { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 100% { opacity: 0; transform: translate3d(-96px, 0, 0); } }
+@keyframes st-snap-left-in { 0% { opacity: 0; transform: translate3d(96px, 0, 0); } 75% { opacity: 1; transform: translate3d(-6px, 0, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.animate-st-snap-left-out-forward { will-change: transform, opacity; animation: st-snap-left-out 0.21s cubic-bezier(0.6, 0, 1, 1) forwards; }
+.animate-st-snap-left-in-forward { will-change: transform, opacity; animation: st-snap-left-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.animate-st-snap-left-out-back { will-change: transform, opacity; animation: st-snap-left-in 0.21s reverse ease-in forwards; }
+.animate-st-snap-left-in-back { will-change: transform, opacity; animation: st-snap-left-out 0.36s reverse cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.animate-st-snap-left-table-in { will-change: transform, opacity; animation: st-snap-left-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* 19. snap-right: Fast Snap Right */
+@keyframes st-snap-right-out { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 100% { opacity: 0; transform: translate3d(96px, 0, 0); } }
+@keyframes st-snap-right-in { 0% { opacity: 0; transform: translate3d(-96px, 0, 0); } 75% { opacity: 1; transform: translate3d(6px, 0, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.animate-st-snap-right-out-forward { will-change: transform, opacity; animation: st-snap-right-out 0.21s cubic-bezier(0.6, 0, 1, 1) forwards; }
+.animate-st-snap-right-in-forward { will-change: transform, opacity; animation: st-snap-right-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.animate-st-snap-right-out-back { will-change: transform, opacity; animation: st-snap-right-in 0.21s reverse ease-in forwards; }
+.animate-st-snap-right-in-back { will-change: transform, opacity; animation: st-snap-right-out 0.36s reverse cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+.animate-st-snap-right-table-in { will-change: transform, opacity; animation: st-snap-right-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* 20. glide-diag-up: Diagonal Rise Up-Right */
+@keyframes st-glide-diag-up-out { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 100% { opacity: 0; transform: translate3d(42px, -36px, 0); } }
+@keyframes st-glide-diag-up-in { 0% { opacity: 0; transform: translate3d(-42px, 36px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.animate-st-glide-diag-up-out-forward { will-change: transform, opacity; animation: st-glide-diag-up-out 0.21s ease-in forwards; }
+.animate-st-glide-diag-up-in-forward { will-change: transform, opacity; animation: st-glide-diag-up-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-diag-up-out-back { will-change: transform, opacity; animation: st-glide-diag-up-in 0.21s reverse ease-in forwards; }
+.animate-st-glide-diag-up-in-back { will-change: transform, opacity; animation: st-glide-diag-up-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-diag-up-table-in { will-change: transform, opacity; animation: st-glide-diag-up-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 21. glide-diag-down: Diagonal Glide Down-Left */
+@keyframes st-glide-diag-down-out { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 100% { opacity: 0; transform: translate3d(-42px, 36px, 0); } }
+@keyframes st-glide-diag-down-in { 0% { opacity: 0; transform: translate3d(42px, -36px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.animate-st-glide-diag-down-out-forward { will-change: transform, opacity; animation: st-glide-diag-down-out 0.21s ease-in forwards; }
+.animate-st-glide-diag-down-in-forward { will-change: transform, opacity; animation: st-glide-diag-down-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-diag-down-out-back { will-change: transform, opacity; animation: st-glide-diag-down-in 0.21s reverse ease-in forwards; }
+.animate-st-glide-diag-down-in-back { will-change: transform, opacity; animation: st-glide-diag-down-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-diag-down-table-in { will-change: transform, opacity; animation: st-glide-diag-down-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 22. zoom-out-settle: Wide Pull-Back Settle */
+@keyframes st-zoom-out-settle-out { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.8); } }
+@keyframes st-zoom-out-settle-in { 0% { opacity: 0; transform: scale(1.16); } 100% { opacity: 1; transform: scale(1); } }
+.animate-st-zoom-out-settle-out-forward { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-out-settle-out 0.21s ease-in forwards; }
+.animate-st-zoom-out-settle-in-forward { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-out-settle-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-zoom-out-settle-out-back { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-out-settle-in 0.21s reverse ease-in forwards; }
+.animate-st-zoom-out-settle-in-back { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-out-settle-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-zoom-out-settle-table-in { transform-origin: 50% 25%; will-change: transform, opacity; animation: st-zoom-out-settle-in 0.43s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 23. zoom-in-punch: Punch-In Scale */
+@keyframes st-zoom-in-punch-out { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.14); } }
+@keyframes st-zoom-in-punch-in { 0% { opacity: 0; transform: scale(0.76); } 70% { opacity: 1; transform: scale(1.03); } 100% { opacity: 1; transform: scale(1); } }
+.animate-st-zoom-in-punch-out-forward { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-in-punch-out 0.21s ease-in forwards; }
+.animate-st-zoom-in-punch-in-forward { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-in-punch-in 0.36s cubic-bezier(0.2, 0.85, 0.3, 1.05) forwards; }
+.animate-st-zoom-in-punch-out-back { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-in-punch-in 0.21s reverse ease-in forwards; }
+.animate-st-zoom-in-punch-in-back { transform-origin: 50% 35vh; will-change: transform, opacity; animation: st-zoom-in-punch-out 0.36s reverse cubic-bezier(0.2, 0.85, 0.3, 1.05) forwards; }
+.animate-st-zoom-in-punch-table-in { transform-origin: 50% 25%; will-change: transform, opacity; animation: st-zoom-in-punch-in 0.44s cubic-bezier(0.2, 0.85, 0.3, 1.05) both; }
+
+/* 24. stretch-x: Horizontal Accordion Expand */
+@keyframes st-stretch-x-out { 0% { opacity: 1; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(0.62); } }
+@keyframes st-stretch-x-in { 0% { opacity: 0; transform: scaleX(0.62); } 100% { opacity: 1; transform: scaleX(1); } }
+.animate-st-stretch-x-out-forward { transform-origin: 50% 50%; will-change: transform, opacity; animation: st-stretch-x-out 0.21s ease-in forwards; }
+.animate-st-stretch-x-in-forward { transform-origin: 50% 50%; will-change: transform, opacity; animation: st-stretch-x-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-stretch-x-out-back { transform-origin: 50% 50%; will-change: transform, opacity; animation: st-stretch-x-out 0.21s ease-in forwards; }
+.animate-st-stretch-x-in-back { transform-origin: 50% 50%; will-change: transform, opacity; animation: st-stretch-x-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-stretch-x-table-in { transform-origin: 50% 20%; will-change: transform, opacity; animation: st-stretch-x-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 25. stretch-y: Vertical Curtain Unfold */
+@keyframes st-stretch-y-out { 0% { opacity: 1; transform: scaleY(1); } 100% { opacity: 0; transform: scaleY(0.65); } }
+@keyframes st-stretch-y-in { 0% { opacity: 0; transform: scaleY(0.65); } 100% { opacity: 1; transform: scaleY(1); } }
+.animate-st-stretch-y-out-forward { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-stretch-y-out 0.21s ease-in forwards; }
+.animate-st-stretch-y-in-forward { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-stretch-y-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-stretch-y-out-back { transform-origin: 50% 100%; will-change: transform, opacity; animation: st-stretch-y-out 0.21s ease-in forwards; }
+.animate-st-stretch-y-in-back { transform-origin: 50% 100%; will-change: transform, opacity; animation: st-stretch-y-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-stretch-y-table-in { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-stretch-y-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 26. squash-pop: Squash & Stretch Pop */
+@keyframes st-squash-pop-out { 0% { opacity: 1; transform: scale(1, 1); } 100% { opacity: 0; transform: scale(1.08, 0.84); } }
+@keyframes st-squash-pop-in { 0% { opacity: 0; transform: scale(0.86, 1.12); } 65% { opacity: 1; transform: scale(1.03, 0.97); } 100% { opacity: 1; transform: scale(1, 1); } }
+.animate-st-squash-pop-out-forward { transform-origin: 50% 45%; will-change: transform, opacity; animation: st-squash-pop-out 0.21s ease-in forwards; }
+.animate-st-squash-pop-in-forward { transform-origin: 50% 45%; will-change: transform, opacity; animation: st-squash-pop-in 0.36s cubic-bezier(0.2, 0.85, 0.3, 1) forwards; }
+.animate-st-squash-pop-out-back { transform-origin: 50% 45%; will-change: transform, opacity; animation: st-squash-pop-out 0.21s ease-in forwards; }
+.animate-st-squash-pop-in-back { transform-origin: 50% 45%; will-change: transform, opacity; animation: st-squash-pop-in 0.36s cubic-bezier(0.2, 0.85, 0.3, 1) forwards; }
+.animate-st-squash-pop-table-in { transform-origin: 50% 30%; will-change: transform, opacity; animation: st-squash-pop-in 0.44s cubic-bezier(0.2, 0.85, 0.3, 1) both; }
+
+/* 27. skew-whip-x: Horizontal Whip Skew */
+@keyframes st-skew-whip-x-out { 0% { opacity: 1; transform: translateX(0) skewX(0deg); } 100% { opacity: 0; transform: translateX(-54px) skewX(12deg); } }
+@keyframes st-skew-whip-x-in { 0% { opacity: 0; transform: translateX(54px) skewX(-12deg); } 75% { opacity: 1; transform: translateX(-4px) skewX(2deg); } 100% { opacity: 1; transform: translateX(0) skewX(0deg); } }
+.animate-st-skew-whip-x-out-forward { will-change: transform, opacity; animation: st-skew-whip-x-out 0.21s ease-in forwards; }
+.animate-st-skew-whip-x-in-forward { will-change: transform, opacity; animation: st-skew-whip-x-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-skew-whip-x-out-back { will-change: transform, opacity; animation: st-skew-whip-x-in 0.21s reverse ease-in forwards; }
+.animate-st-skew-whip-x-in-back { will-change: transform, opacity; animation: st-skew-whip-x-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-skew-whip-x-table-in { will-change: transform, opacity; animation: st-skew-whip-x-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 28. skew-whip-y: Vertical Whip Skew */
+@keyframes st-skew-whip-y-out { 0% { opacity: 1; transform: translateY(0) skewY(0deg); } 100% { opacity: 0; transform: translateY(-34px) skewY(6deg); } }
+@keyframes st-skew-whip-y-in { 0% { opacity: 0; transform: translateY(38px) skewY(-6deg); } 100% { opacity: 1; transform: translateY(0) skewY(0deg); } }
+.animate-st-skew-whip-y-out-forward { will-change: transform, opacity; animation: st-skew-whip-y-out 0.21s ease-in forwards; }
+.animate-st-skew-whip-y-in-forward { will-change: transform, opacity; animation: st-skew-whip-y-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-skew-whip-y-out-back { will-change: transform, opacity; animation: st-skew-whip-y-in 0.21s reverse ease-in forwards; }
+.animate-st-skew-whip-y-in-back { will-change: transform, opacity; animation: st-skew-whip-y-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-skew-whip-y-table-in { will-change: transform, opacity; animation: st-skew-whip-y-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 29. roll-cw: Clockwise Roll Settle */
+@keyframes st-roll-cw-out { 0% { opacity: 1; transform: rotate(0deg) scale(1); } 100% { opacity: 0; transform: rotate(8deg) scale(0.9); } }
+@keyframes st-roll-cw-in { 0% { opacity: 0; transform: rotate(-8deg) scale(0.9); } 100% { opacity: 1; transform: rotate(0deg) scale(1); } }
+.animate-st-roll-cw-out-forward { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-cw-out 0.21s ease-in forwards; }
+.animate-st-roll-cw-in-forward { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-cw-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-roll-cw-out-back { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-cw-in 0.21s reverse ease-in forwards; }
+.animate-st-roll-cw-in-back { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-cw-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-roll-cw-table-in { transform-origin: 50% 30%; will-change: transform, opacity; animation: st-roll-cw-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 30. roll-ccw: Counter-Clockwise Roll Settle */
+@keyframes st-roll-ccw-out { 0% { opacity: 1; transform: rotate(0deg) scale(1); } 100% { opacity: 0; transform: rotate(-8deg) scale(0.9); } }
+@keyframes st-roll-ccw-in { 0% { opacity: 0; transform: rotate(8deg) scale(0.9); } 100% { opacity: 1; transform: rotate(0deg) scale(1); } }
+.animate-st-roll-ccw-out-forward { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-ccw-out 0.21s ease-in forwards; }
+.animate-st-roll-ccw-in-forward { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-ccw-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-roll-ccw-out-back { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-ccw-in 0.21s reverse ease-in forwards; }
+.animate-st-roll-ccw-in-back { transform-origin: 50% 42vh; will-change: transform, opacity; animation: st-roll-ccw-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-roll-ccw-table-in { transform-origin: 50% 30%; will-change: transform, opacity; animation: st-roll-ccw-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 31. spiral-in: Spiral Zoom Twist */
+@keyframes st-spiral-in-out { 0% { opacity: 1; transform: rotate(0deg) scale(1); } 100% { opacity: 0; transform: rotate(10deg) scale(0.76); } }
+@keyframes st-spiral-in-in { 0% { opacity: 0; transform: rotate(-10deg) scale(0.76); } 100% { opacity: 1; transform: rotate(0deg) scale(1); } }
+.animate-st-spiral-in-out-forward { transform-origin: 50% 40vh; will-change: transform, opacity; animation: st-spiral-in-out 0.21s ease-in forwards; }
+.animate-st-spiral-in-in-forward { transform-origin: 50% 40vh; will-change: transform, opacity; animation: st-spiral-in-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-spiral-in-out-back { transform-origin: 50% 40vh; will-change: transform, opacity; animation: st-spiral-in-in 0.21s reverse ease-in forwards; }
+.animate-st-spiral-in-in-back { transform-origin: 50% 40vh; will-change: transform, opacity; animation: st-spiral-in-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-spiral-in-table-in { transform-origin: 50% 30%; will-change: transform, opacity; animation: st-spiral-in-in 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 32. pendulum-swing: Pendulum Arc Swing */
+@keyframes st-pendulum-out { 0% { opacity: 1; transform: rotate(0deg); } 100% { opacity: 0; transform: rotate(-7deg) translateX(-16px); } }
+@keyframes st-pendulum-in { 0% { opacity: 0; transform: rotate(7deg) translateX(16px); } 70% { opacity: 1; transform: rotate(-1.5deg); } 100% { opacity: 1; transform: rotate(0deg) translateX(0); } }
+.animate-st-pendulum-swing-out-forward { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-pendulum-out 0.21s ease-in forwards; }
+.animate-st-pendulum-swing-in-forward { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-pendulum-in 0.36s cubic-bezier(0.2, 0.85, 0.3, 1) forwards; }
+.animate-st-pendulum-swing-out-back { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-pendulum-in 0.21s reverse ease-in forwards; }
+.animate-st-pendulum-swing-in-back { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-pendulum-out 0.36s reverse cubic-bezier(0.2, 0.85, 0.3, 1) forwards; }
+.animate-st-pendulum-swing-table-in { transform-origin: 50% 0%; will-change: transform, opacity; animation: st-pendulum-in 0.48s cubic-bezier(0.2, 0.85, 0.3, 1) both; }
+
+/* 33. carousel-arc: Curved Carousel Arc */
+@keyframes st-carousel-arc-out { 0% { opacity: 1; transform: translateX(0) rotateY(0deg) scale(1); } 100% { opacity: 0; transform: translateX(-14%) rotateY(32deg) scale(0.86); } }
+@keyframes st-carousel-arc-in { 0% { opacity: 0; transform: translateX(14%) rotateY(-32deg) scale(0.86); } 100% { opacity: 1; transform: translateX(0) rotateY(0deg) scale(1); } }
+.animate-st-carousel-arc-out-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-carousel-arc-out 0.21s ease-in forwards; }
+.animate-st-carousel-arc-in-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-carousel-arc-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-carousel-arc-out-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-carousel-arc-in 0.21s reverse ease-in forwards; }
+.animate-st-carousel-arc-in-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-carousel-arc-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-carousel-arc-table-in { transform-origin: 50% 25%; backface-visibility: hidden; will-change: transform, opacity; animation: st-carousel-arc-in 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 34. origami-fold: Origami Crease Unfold */
+@keyframes st-origami-fold-out { 0% { opacity: 1; transform: rotateX(0deg) scaleY(1); } 100% { opacity: 0; transform: rotateX(62deg) scaleY(0.75); } }
+@keyframes st-origami-fold-in { 0% { opacity: 0; transform: rotateX(-62deg) scaleY(0.75); } 60% { opacity: 1; transform: rotateX(10deg) scaleY(1.02); } 100% { opacity: 1; transform: rotateX(0deg) scaleY(1); } }
+.animate-st-origami-fold-out-forward { transform-origin: 50% 25%; backface-visibility: hidden; will-change: transform, opacity; animation: st-origami-fold-out 0.21s ease-in forwards; }
+.animate-st-origami-fold-in-forward { transform-origin: 50% 25%; backface-visibility: hidden; will-change: transform, opacity; animation: st-origami-fold-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-origami-fold-out-back { transform-origin: 50% 25%; backface-visibility: hidden; will-change: transform, opacity; animation: st-origami-fold-in 0.21s reverse ease-in forwards; }
+.animate-st-origami-fold-in-back { transform-origin: 50% 25%; backface-visibility: hidden; will-change: transform, opacity; animation: st-origami-fold-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-origami-fold-table-in { transform-origin: 50% 0%; backface-visibility: hidden; will-change: transform, opacity; animation: st-origami-fold-in 0.48s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 35. curtain-wipe-x: Horizontal Clip Curtain Wipe */
+@keyframes st-curtain-x-out { 0% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0.2; clip-path: inset(0 100% 0 0); } }
+@keyframes st-curtain-x-in { 0% { opacity: 0.2; clip-path: inset(0 0 0 100%); } 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+.animate-st-curtain-wipe-x-out-forward { will-change: clip-path, opacity; animation: st-curtain-x-out 0.21s ease-in forwards; }
+.animate-st-curtain-wipe-x-in-forward { will-change: clip-path, opacity; animation: st-curtain-x-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-curtain-wipe-x-out-back { will-change: clip-path, opacity; animation: st-curtain-x-in 0.21s reverse ease-in forwards; }
+.animate-st-curtain-wipe-x-in-back { will-change: clip-path, opacity; animation: st-curtain-x-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-curtain-wipe-x-table-in { will-change: clip-path, opacity; animation: st-curtain-x-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 36. curtain-wipe-y: Vertical Clip Curtain Wipe */
+@keyframes st-curtain-y-out { 0% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0.2; clip-path: inset(0 0 100% 0); } }
+@keyframes st-curtain-y-in { 0% { opacity: 0.2; clip-path: inset(100% 0 0 0); } 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+.animate-st-curtain-wipe-y-out-forward { will-change: clip-path, opacity; animation: st-curtain-y-out 0.21s ease-in forwards; }
+.animate-st-curtain-wipe-y-in-forward { will-change: clip-path, opacity; animation: st-curtain-y-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-curtain-wipe-y-out-back { will-change: clip-path, opacity; animation: st-curtain-y-in 0.21s reverse ease-in forwards; }
+.animate-st-curtain-wipe-y-in-back { will-change: clip-path, opacity; animation: st-curtain-y-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-curtain-wipe-y-table-in { will-change: clip-path, opacity; animation: st-curtain-y-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 37. iris-circle: Circular Iris Reveal */
+@keyframes st-iris-out { 0% { opacity: 1; clip-path: circle(120% at 50% 45%); } 100% { opacity: 0.1; clip-path: circle(8% at 50% 45%); } }
+@keyframes st-iris-in { 0% { opacity: 0.1; clip-path: circle(8% at 50% 45%); } 100% { opacity: 1; clip-path: circle(120% at 50% 45%); } }
+.animate-st-iris-circle-out-forward { will-change: clip-path, opacity; animation: st-iris-out 0.21s ease-in forwards; }
+.animate-st-iris-circle-in-forward { will-change: clip-path, opacity; animation: st-iris-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-iris-circle-out-back { will-change: clip-path, opacity; animation: st-iris-out 0.21s ease-in forwards; }
+.animate-st-iris-circle-in-back { will-change: clip-path, opacity; animation: st-iris-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-iris-circle-table-in { will-change: clip-path, opacity; animation: st-iris-in 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 38. diamond-wipe: Diamond Polygon Reveal */
+@keyframes st-diamond-out { 0% { opacity: 1; clip-path: polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%); } 100% { opacity: 0.15; clip-path: polygon(50% 42%, 58% 50%, 50% 58%, 42% 50%); } }
+@keyframes st-diamond-in { 0% { opacity: 0.15; clip-path: polygon(50% 42%, 58% 50%, 50% 58%, 42% 50%); } 100% { opacity: 1; clip-path: polygon(50% -50%, 150% 50%, 50% 150%, -50% 50%); } }
+.animate-st-diamond-wipe-out-forward { will-change: clip-path, opacity; animation: st-diamond-out 0.21s ease-in forwards; }
+.animate-st-diamond-wipe-in-forward { will-change: clip-path, opacity; animation: st-diamond-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-diamond-wipe-out-back { will-change: clip-path, opacity; animation: st-diamond-out 0.21s ease-in forwards; }
+.animate-st-diamond-wipe-in-back { will-change: clip-path, opacity; animation: st-diamond-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-diamond-wipe-table-in { will-change: clip-path, opacity; animation: st-diamond-in 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 39. split-center-x: Center Split Open (Horizontal) */
+@keyframes st-split-x-out { 0% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0.15; clip-path: inset(0 48% 0 48%); } }
+@keyframes st-split-x-in { 0% { opacity: 0.15; clip-path: inset(0 48% 0 48%); } 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+.animate-st-split-center-x-out-forward { will-change: clip-path, opacity; animation: st-split-x-out 0.21s ease-in forwards; }
+.animate-st-split-center-x-in-forward { will-change: clip-path, opacity; animation: st-split-x-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-split-center-x-out-back { will-change: clip-path, opacity; animation: st-split-x-out 0.21s ease-in forwards; }
+.animate-st-split-center-x-in-back { will-change: clip-path, opacity; animation: st-split-x-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-split-center-x-table-in { will-change: clip-path, opacity; animation: st-split-x-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 40. split-center-y: Center Split Open (Vertical) */
+@keyframes st-split-y-out { 0% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0.15; clip-path: inset(48% 0 48% 0); } }
+@keyframes st-split-y-in { 0% { opacity: 0.15; clip-path: inset(48% 0 48% 0); } 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+.animate-st-split-center-y-out-forward { will-change: clip-path, opacity; animation: st-split-y-out 0.21s ease-in forwards; }
+.animate-st-split-center-y-in-forward { will-change: clip-path, opacity; animation: st-split-y-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-split-center-y-out-back { will-change: clip-path, opacity; animation: st-split-y-out 0.21s ease-in forwards; }
+.animate-st-split-center-y-in-back { will-change: clip-path, opacity; animation: st-split-y-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-split-center-y-table-in { will-change: clip-path, opacity; animation: st-split-y-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 41. slats-blind: Slanted Reveal */
+@keyframes st-slats-out { 0% { opacity: 1; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); } 100% { opacity: 0.15; clip-path: polygon(0 0, 22% 0, 0 100%, 0 100%); } }
+@keyframes st-slats-in { 0% { opacity: 0.15; clip-path: polygon(0 0, 18% 0, 0 100%, 0 100%); } 100% { opacity: 1; clip-path: polygon(0 0, 130% 0, 100% 100%, 0 100%); } }
+.animate-st-slats-blind-out-forward { will-change: clip-path, opacity; animation: st-slats-out 0.21s ease-in forwards; }
+.animate-st-slats-blind-in-forward { will-change: clip-path, opacity; animation: st-slats-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-slats-blind-out-back { will-change: clip-path, opacity; animation: st-slats-out 0.21s ease-in forwards; }
+.animate-st-slats-blind-in-back { will-change: clip-path, opacity; animation: st-slats-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-slats-blind-table-in { will-change: clip-path, opacity; animation: st-slats-in 0.46s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 42. zoom-blur-out: Hyper-Zoom Blur */
+@keyframes st-zoom-blur-out-anim { 0% { opacity: 1; filter: blur(0px); transform: scale(1); } 100% { opacity: 0; filter: blur(12px); transform: scale(1.16); } }
+@keyframes st-zoom-blur-in-anim { 0% { opacity: 0; filter: blur(12px); transform: scale(0.84); } 100% { opacity: 1; filter: blur(0px); transform: scale(1); } }
+.animate-st-zoom-blur-out-out-forward { will-change: transform, opacity, filter; animation: st-zoom-blur-out-anim 0.21s ease-in forwards; }
+.animate-st-zoom-blur-out-in-forward { will-change: transform, opacity, filter; animation: st-zoom-blur-in-anim 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-zoom-blur-out-out-back { will-change: transform, opacity, filter; animation: st-zoom-blur-in-anim 0.21s reverse ease-in forwards; }
+.animate-st-zoom-blur-out-in-back { will-change: transform, opacity, filter; animation: st-zoom-blur-out-anim 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-zoom-blur-out-table-in { will-change: transform, opacity, filter; animation: st-zoom-blur-in-anim 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 43. tilt-blur: Tilted Lens Focus */
+@keyframes st-tilt-blur-out-anim { 0% { opacity: 1; filter: blur(0px); transform: rotate(0deg) scale(1); } 100% { opacity: 0; filter: blur(8px); transform: rotate(-3deg) scale(0.94); } }
+@keyframes st-tilt-blur-in-anim { 0% { opacity: 0; filter: blur(9px); transform: rotate(3deg) scale(1.04); } 100% { opacity: 1; filter: blur(0px); transform: rotate(0deg) scale(1); } }
+.animate-st-tilt-blur-out-forward { will-change: transform, opacity, filter; animation: st-tilt-blur-out-anim 0.21s ease-in forwards; }
+.animate-st-tilt-blur-in-forward { will-change: transform, opacity, filter; animation: st-tilt-blur-in-anim 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-tilt-blur-out-back { will-change: transform, opacity, filter; animation: st-tilt-blur-in-anim 0.21s reverse ease-in forwards; }
+.animate-st-tilt-blur-in-back { will-change: transform, opacity, filter; animation: st-tilt-blur-out-anim 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-tilt-blur-table-in { will-change: transform, opacity, filter; animation: st-tilt-blur-in-anim 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 44. fade-pure: Velvet Crossfade */
+@keyframes st-fade-pure-out { 0% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes st-fade-pure-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+.animate-st-fade-pure-out-forward { will-change: opacity; animation: st-fade-pure-out 0.21s ease-out forwards; }
+.animate-st-fade-pure-in-forward { will-change: opacity; animation: st-fade-pure-in 0.36s ease-out forwards; }
+.animate-st-fade-pure-out-back { will-change: opacity; animation: st-fade-pure-out 0.21s ease-out forwards; }
+.animate-st-fade-pure-in-back { will-change: opacity; animation: st-fade-pure-in 0.36s ease-out forwards; }
+.animate-st-fade-pure-table-in { will-change: opacity; animation: st-fade-pure-in 0.44s ease-out both; }
+
+/* 45. lift-shadow: Elevation Float Rise */
+@keyframes st-lift-shadow-out { 0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } 100% { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.97); } }
+@keyframes st-lift-shadow-in { 0% { opacity: 0; transform: translate3d(0, 28px, 0) scale(0.97); } 100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); } }
+.animate-st-lift-shadow-out-forward { will-change: transform, opacity; animation: st-lift-shadow-out 0.21s ease-in forwards; }
+.animate-st-lift-shadow-in-forward { will-change: transform, opacity; animation: st-lift-shadow-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-st-lift-shadow-out-back { will-change: transform, opacity; animation: st-lift-shadow-in 0.21s reverse ease-in forwards; }
+.animate-st-lift-shadow-in-back { will-change: transform, opacity; animation: st-lift-shadow-out 0.36s reverse cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-st-lift-shadow-table-in { will-change: transform, opacity; animation: st-lift-shadow-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* 46. glide-curve-up: Curved Arc Rise */
+@keyframes st-glide-curve-up-out { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 50% { transform: translate3d(-18px, -12px, 0); } 100% { opacity: 0; transform: translate3d(-44px, -30px, 0); } }
+@keyframes st-glide-curve-up-in { 0% { opacity: 0; transform: translate3d(44px, 32px, 0); } 55% { opacity: 1; transform: translate3d(10px, 4px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.animate-st-glide-curve-up-out-forward { will-change: transform, opacity; animation: st-glide-curve-up-out 0.21s ease-in forwards; }
+.animate-st-glide-curve-up-in-forward { will-change: transform, opacity; animation: st-glide-curve-up-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-curve-up-out-back { will-change: transform, opacity; animation: st-glide-curve-up-in 0.21s reverse ease-in forwards; }
+.animate-st-glide-curve-up-in-back { will-change: transform, opacity; animation: st-glide-curve-up-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-curve-up-table-in { will-change: transform, opacity; animation: st-glide-curve-up-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 47. glide-curve-down: Curved Arc Drop */
+@keyframes st-glide-curve-down-out { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 50% { transform: translate3d(18px, 12px, 0); } 100% { opacity: 0; transform: translate3d(44px, 30px, 0); } }
+@keyframes st-glide-curve-down-in { 0% { opacity: 0; transform: translate3d(-44px, -32px, 0); } 55% { opacity: 1; transform: translate3d(-10px, -4px, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.animate-st-glide-curve-down-out-forward { will-change: transform, opacity; animation: st-glide-curve-down-out 0.21s ease-in forwards; }
+.animate-st-glide-curve-down-in-forward { will-change: transform, opacity; animation: st-glide-curve-down-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-curve-down-out-back { will-change: transform, opacity; animation: st-glide-curve-down-in 0.21s reverse ease-in forwards; }
+.animate-st-glide-curve-down-in-back { will-change: transform, opacity; animation: st-glide-curve-down-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-glide-curve-down-table-in { will-change: transform, opacity; animation: st-glide-curve-down-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* 48. float-sway: Gentle Wave Sway Settle */
+@keyframes st-float-sway-out { 0% { opacity: 1; transform: translate3d(0, 0, 0); } 100% { opacity: 0; transform: translate3d(-18px, 12px, 0); } }
+@keyframes st-float-sway-in { 0% { opacity: 0; transform: translate3d(26px, 16px, 0); } 45% { opacity: 0.95; transform: translate3d(-10px, 4px, 0); } 75% { opacity: 1; transform: translate3d(4px, 0, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
+.animate-st-float-sway-out-forward { will-change: transform, opacity; animation: st-float-sway-out 0.21s ease-in forwards; }
+.animate-st-float-sway-in-forward { will-change: transform, opacity; animation: st-float-sway-in 0.36s ease-out forwards; }
+.animate-st-float-sway-out-back { will-change: transform, opacity; animation: st-float-sway-in 0.21s reverse ease-in forwards; }
+.animate-st-float-sway-in-back { will-change: transform, opacity; animation: st-float-sway-out 0.36s reverse ease-out forwards; }
+.animate-st-float-sway-table-in { will-change: transform, opacity; animation: st-float-sway-in 0.48s ease-out both; }
+
+/* 49. pop-elastic: Elastic Spring Pop */
+@keyframes st-pop-elastic-out { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.9); } }
+@keyframes st-pop-elastic-in { 0% { opacity: 0; transform: scale(0.82); } 48% { opacity: 1; transform: scale(1.045); } 76% { opacity: 1; transform: scale(0.985); } 100% { opacity: 1; transform: scale(1); } }
+.animate-st-pop-elastic-out-forward { transform-origin: 50% 40%; will-change: transform, opacity; animation: st-pop-elastic-out 0.21s ease-in forwards; }
+.animate-st-pop-elastic-in-forward { transform-origin: 50% 40%; will-change: transform, opacity; animation: st-pop-elastic-in 0.36s ease-out forwards; }
+.animate-st-pop-elastic-out-back { transform-origin: 50% 40%; will-change: transform, opacity; animation: st-pop-elastic-out 0.21s ease-in forwards; }
+.animate-st-pop-elastic-in-back { transform-origin: 50% 40%; will-change: transform, opacity; animation: st-pop-elastic-in 0.36s ease-out forwards; }
+.animate-st-pop-elastic-table-in { transform-origin: 50% 30%; will-change: transform, opacity; animation: st-pop-elastic-in 0.48s ease-out both; }
+
+/* 50. flip-double: Quick Double-Twist Flip */
+@keyframes st-flip-double-out { 0% { opacity: 1; transform: rotateY(0deg) rotateX(0deg) scale(1); } 100% { opacity: 0.08; transform: rotateY(-64deg) rotateX(18deg) scale(0.92); } }
+@keyframes st-flip-double-in { 0% { opacity: 0.08; transform: rotateY(64deg) rotateX(-18deg) scale(0.92); } 55% { opacity: 1; transform: rotateY(-8deg) rotateX(4deg) scale(1.01); } 100% { opacity: 1; transform: rotateY(0deg) rotateX(0deg) scale(1); } }
+.animate-st-flip-double-out-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-double-out 0.21s ease-in forwards; }
+.animate-st-flip-double-in-forward { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-double-in 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-flip-double-out-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-double-in 0.21s reverse ease-in forwards; }
+.animate-st-flip-double-in-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-double-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-st-flip-double-table-in { transform-origin: 50% 25%; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-double-in 0.48s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+
 
 
