@@ -1920,7 +1920,14 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
       {/* MANAGE APPOINTMENTS CONTENT (When Manage appointments is selected)          */}
       {/* ========================================================================= */}
       {activeDeskOption === 'manage' && (
-        <div className="space-y-6 max-w-2xl mx-auto sm:px-2">
+        <div
+          className={
+            disableAppointments
+              ? 'space-y-6 max-w-2xl mx-auto sm:px-2'
+              : 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-6 items-start max-w-5xl mx-auto sm:px-2'
+          }
+        >
+          <div className="space-y-6 min-w-0">
           
           {/* 1. DISABLE APPOINTMENTS CARD with Description & On/Off button */}
           <div className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-xs transition-all hover:shadow-md">
@@ -2069,13 +2076,13 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               </div>
             </div>
 
-            {/* 2. DAILY BOOKING CAPACITY (Image 2) */}
+            {/* 2. DAILY BOOKING CAPACITY */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold text-[#1ea74d] uppercase tracking-wider">
                 2. DAILY BOOKING CAPACITY
               </h4>
               <p className="text-xs text-neutral-500">
-                Maximum number of appointments allowed in a single calendar date.
+                Maximum number of time slots allowed in a single calendar date.
               </p>
 
               <div className="bg-white border border-neutral-200 rounded-2xl p-4 flex items-center justify-between shadow-2xs">
@@ -2085,7 +2092,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     type="button"
                     onClick={() => updateDailyCapacity(-1)}
                     className="w-8 h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
-                    title="Decrease daily limit"
+                    title="Decrease daily slots"
                   >
                     <Minus className="w-4 h-4 stroke-[2.5]" />
                   </button>
@@ -2095,7 +2102,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       {dailyCapacity}
                     </span>
                     <span className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wider block mt-0.5">
-                      Appts
+                      {dailyCapacity === 1 ? 'Slot' : 'Slots'}
                     </span>
                   </div>
 
@@ -2103,7 +2110,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     type="button"
                     onClick={() => updateDailyCapacity(1)}
                     className="w-8 h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
-                    title="Increase daily limit"
+                    title="Increase daily slots"
                   >
                     <Plus className="w-4 h-4 stroke-[2.5]" />
                   </button>
@@ -2546,6 +2553,71 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
 
           </div>
           )}
+          </div>
+
+          {/* Right-side summary card: Total Appointments scheduled to release (sum of each active slot's set qty) */}
+          {!disableAppointments && (() => {
+            const activeSlotsForTotal = slots.slice(0, dailyCapacity);
+            const totalScheduledAppointments = activeSlotsForTotal.reduce(
+              (sum, slot) => sum + normalizeSlotQuantity(slot.quantity),
+              0
+            );
+            const savedTotalAppointments = activeSlotsForTotal.reduce(
+              (sum, slot) => sum + (savedSlotQuantities[slot.id] ?? 1),
+              0
+            );
+            const totalDiffersFromSaved = totalScheduledAppointments !== savedTotalAppointments;
+
+            return (
+              <aside className="order-first lg:order-last lg:sticky lg:top-6 bg-white border border-neutral-200 rounded-2xl p-5 shadow-xs space-y-4">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold text-[#1ea74d] uppercase tracking-wider block">
+                    SCHEDULED TO RELEASE
+                  </span>
+                  <h4 className="text-sm font-bold text-neutral-900">
+                    Total Appointments
+                  </h4>
+                </div>
+
+                <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-5 text-center">
+                  <span className="text-4xl sm:text-5xl font-black text-neutral-900 font-mono leading-none tabular-nums block">
+                    {totalScheduledAppointments}
+                  </span>
+                  <span className="text-[10px] font-bold text-[#1ea74d] uppercase tracking-widest block mt-2">
+                    {totalScheduledAppointments === 1 ? 'Appointment' : 'Appointments'}
+                  </span>
+                </div>
+
+                <div className="space-y-2 pt-1 text-xs">
+                  <div className="flex items-center justify-between text-neutral-600">
+                    <span>Active time slots</span>
+                    <span className="font-bold text-neutral-900 tabular-nums">
+                      {dailyCapacity}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-neutral-600">
+                    <span>Saved total</span>
+                    <span
+                      className={`font-bold tabular-nums ${
+                        totalDiffersFromSaved ? 'text-amber-600' : 'text-neutral-900'
+                      }`}
+                    >
+                      {savedTotalAppointments}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-neutral-400 leading-relaxed border-t border-neutral-100 pt-3">
+                  Sum of the set quantity across all {dailyCapacity} active {dailyCapacity === 1 ? 'slot' : 'slots'}.
+                  {totalDiffersFromSaved && (
+                    <span className="block text-amber-600 font-semibold mt-1">
+                      Save &amp; Apply setting to update the next release.
+                    </span>
+                  )}
+                </p>
+              </aside>
+            );
+          })()}
         </div>
       )}
 
