@@ -34,7 +34,8 @@ import {
 } from 'firebase/auth';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { update as rtdbUpdate } from 'firebase/database';
-import { firestore, auth, database, ref, get, firebaseConfig } from '../lib/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { firestore, auth, database, functions, ref, get, firebaseConfig } from '../lib/firebase';
 
 
 export interface GranularSearchAccess {
@@ -1639,6 +1640,7 @@ async function syncExistingRtdbUserIfPresent(docId: string, payload: Record<stri
     const rtdbPayload: Record<string, any> = { ...payload };
     delete rtdbPayload.updatedAtTimestamp;
     delete rtdbPayload.createdAtTimestamp;
+    delete rtdbPayload.password_set_at;
     await rtdbUpdate(rtdbRef, rtdbPayload);
   } catch {
     // Ignore if RTDB rules disallow writes or node does not exist
@@ -2215,7 +2217,7 @@ export async function syncLegacyFirestoreUserToAuth(
     if (!legacyCredential) {
       return {
         success: false,
-        message: 'No legacy password field is stored on this Firestore document. Use "Send Reset / Setup Email" instead.',
+        message: 'No legacy password field is stored on this Firestore document. Use "Resend Email" instead.',
       };
     }
     if (legacyCredential.length < 6) {
@@ -2325,7 +2327,7 @@ export async function provisionFirebaseAuthUserAccount(
         success: false,
         userCreatedInAuth: false,
         alreadyExists: true,
-        message: `An account for ${cleanEmail} already exists in Firebase Auth. Use "Send Setup Email" if they need a password reset link.`,
+        message: `An account for ${cleanEmail} already exists in Firebase Auth. Use "Resend Email" if they need a password reset link.`,
       };
     }
     if (createErr?.code === 'auth/unauthorized-domain') {
@@ -2464,6 +2466,188 @@ export async function triggerFirebaseAuthUserSetupEmail(email: string): Promise<
       success: false,
       message: userMsg,
       userCreatedInAuth,
+    };
+  }
+}
+
+export interface AdminSetPasswordInput {
+  userId?: string;
+  username: string;
+  email: string;
+  newPassword: string;
+}
+
+export interface AdminSetPasswordResult {
+  success: boolean;
+  message: string;
+  functionNotDeployed?: boolean;
+  usedSelfUpdate?: boolean;
+}
+
+/**
+ * Sets a team member's real Firebase Authentication password matching the Android app's contract:
+ * - For another user: calls the `adminSetUserPassword` Cloud Function (`{ username, email, newPassword }`),
+ *   which updates Firebase Auth securely and records non-sensitive metadata (`auth_uid`,
+ *   `password_managed_by: "admin"`, `password_set_at`, `password_change_required: true`) in Firestore.
+ * - For the currently signed-in user: calls `updatePassword(auth.currentUser, newPassword)` and writes
+ *   `auth_uid`, `password_managed_by: "self"`, `password_set_at`, and `password_change_required: false`.
+ * Never stores plaintext passwords in Firestore or Realtime Database.
+ */
+export async function adminSetUserPasswordViaCloudFunction(
+  input: AdminSetPasswordInput
+): Promise<AdminSetPasswordResult> {
+  const cleanUsername = (input.username || '').trim();
+  const cleanEmail = (input.email || '').trim().toLowerCase();
+  const trimmedPassword = (input.newPassword || '').trim();
+
+  if (!trimmedPassword || trimmedPassword.length < 6) {
+    return {
+      success: false,
+      message: 'New password must be at least 6 characters long.',
+    };
+  }
+
+  if (!cleanEmail || !isValidEmailFormat(cleanEmail)) {
+    return {
+      success: false,
+      message: 'A valid member Auth Email is required to update the password.',
+    };
+  }
+
+  const currentUser = auth.currentUser;
+  if (!currentUser || currentUser.isAnonymous) {
+    return {
+      success: false,
+      message: 'You must be signed in as an authorized Manager / Full Access user to set passwords.',
+    };
+  }
+
+  // If updating the currently signed-in user's own account, use direct Firebase Auth updatePassword
+  const currentEmail = (currentUser.email || '').trim().toLowerCase();
+  if (currentEmail && currentEmail === cleanEmail) {
+    try {
+      await updatePassword(currentUser, trimmedPassword);
+      const docId = input.userId || buildUserDocId(cleanUsername, cleanEmail);
+      const { primaryRef, primaryExists, primaryData, siblingDocs } = await resolveUserDocTargets(
+        docId,
+        cleanEmail,
+        cleanUsername
+      );
+      const nowIso = new Date().toISOString();
+      const metaPayload: Record<string, any> = {
+        auth_uid: currentUser.uid,
+        password_managed_by: 'self',
+        password_set_at: serverTimestamp(),
+        password_change_required: false,
+        passwordUpdatedAt: nowIso,
+        updatedAt: nowIso,
+        updatedAtTimestamp: serverTimestamp(),
+      };
+      if (primaryExists) {
+        await updateDoc(primaryRef, metaPayload);
+      } else {
+        await setDoc(primaryRef, { username: cleanUsername, email: cleanEmail, ...metaPayload }, { merge: true });
+      }
+      if (siblingDocs.length > 0) {
+        await Promise.allSettled(siblingDocs.map((s) => updateDoc(s.ref, metaPayload)));
+      }
+      return {
+        success: true,
+        usedSelfUpdate: true,
+        message: `Password updated in Firebase Authentication for "${cleanUsername}" (${cleanEmail}). Works immediately on both Web and Android.`,
+      };
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/requires-recent-login') {
+        return {
+          success: false,
+          message: 'For security, please sign out and sign back in before changing your own password (or update it from your profile menu with your current password).',
+        };
+      }
+      if (code === 'auth/weak-password') {
+        return {
+          success: false,
+          message: 'Password is too weak. Please choose a stronger password (at least 6 characters).',
+        };
+      }
+      return {
+        success: false,
+        message: err?.message || 'Failed to update your password in Firebase Authentication.',
+      };
+    }
+  }
+
+  // Otherwise call the shared Cloud Function deployed from the Android / Firebase backend
+  try {
+    const callable = httpsCallable<
+      { username: string; email: string; newPassword: string },
+      { success?: boolean; message?: string; uid?: string }
+    >(functions, 'adminSetUserPassword');
+
+    const result = await callable({
+      username: cleanUsername || cleanEmail.split('@')[0],
+      email: cleanEmail,
+      newPassword: trimmedPassword,
+    });
+
+    const data = result?.data;
+    if (data && data.success === false) {
+      return {
+        success: false,
+        message: data.message || 'The server declined the password update.',
+      };
+    }
+
+    return {
+      success: true,
+      message:
+        data?.message ||
+        `Password updated in Firebase Authentication for "${cleanUsername}" (${cleanEmail}). They can log in immediately on both Web and Android.`,
+    };
+  } catch (err: any) {
+    const code = String(err?.code || '');
+    const msg = String(err?.message || '');
+
+    // Detect undeployed Cloud Function (404 / not-found / CORS preflight failure / internal unavailable)
+    const isLikelyNotDeployed =
+      code === 'functions/not-found' ||
+      code === 'not-found' ||
+      msg.toLowerCase().includes('not found') ||
+      msg.toLowerCase().includes('cors') ||
+      msg.toLowerCase().includes('failed to fetch') ||
+      (code === 'functions/internal' && !msg.toLowerCase().includes('password'));
+
+    if (isLikelyNotDeployed) {
+      return {
+        success: false,
+        functionNotDeployed: true,
+        message:
+          'Cloud Function "adminSetUserPassword" is not deployed yet on this Firebase project (or blocked by CORS). Deploy it once using "firebase deploy --only functions", or use "Resend Email" in the meantime.',
+      };
+    }
+
+    if (code === 'functions/unauthenticated') {
+      return {
+        success: false,
+        message: 'Your session is not authenticated. Please sign out and sign back in, then try again.',
+      };
+    }
+    if (code === 'functions/permission-denied') {
+      return {
+        success: false,
+        message: msg || 'Permission denied: only Manager / Full Access / Access Control accounts can set another user’s password.',
+      };
+    }
+    if (code === 'functions/invalid-argument') {
+      return {
+        success: false,
+        message: msg || 'Invalid password or user details provided.',
+      };
+    }
+
+    return {
+      success: false,
+      message: msg || 'Unable to reach adminSetUserPassword to update the password.',
     };
   }
 }
@@ -2662,6 +2846,12 @@ export async function updateActiveAccountProfileAndPassword(
 
     if (passwordChanged) {
       payload.passwordUpdatedAt = nowIso;
+      payload.password_managed_by = 'self';
+      payload.password_set_at = serverTimestamp();
+      payload.password_change_required = false;
+      if (auth.currentUser?.uid) {
+        payload.auth_uid = auth.currentUser.uid;
+      }
     }
 
     return payload;

@@ -47,5 +47,9 @@ export const auth = authInstance;
 // Firebase Storage
 export const storage = getStorage(app);
 
+// Firebase Cloud Functions (used for adminSetUserPassword callable shared with Android)
+import { getFunctions } from 'firebase/functions';
+export const functions = getFunctions(app);
+
 export { ref, get, query, orderByChild, equalTo };
 
