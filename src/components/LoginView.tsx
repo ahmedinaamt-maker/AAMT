@@ -161,6 +161,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
           setErrorMessage('Access temporarily blocked due to multiple failed login attempts. Try again later.');
         } else if (lastAuthErr?.code === 'auth/invalid-email') {
           setErrorMessage('Please enter a valid email address or registered username.');
+        } else if (lastAuthErr?.code === 'auth/unauthorized-domain') {
+          setErrorMessage(
+            `This domain (${window.location.hostname}) is not authorized in Firebase Authentication. Add it in Firebase Console → Authentication → Settings → Authorized domains.`
+          );
+        } else if (lastAuthErr?.code === 'auth/operation-not-allowed') {
+          setErrorMessage(
+            'Email/Password sign-in is disabled in Firebase Console → Authentication → Sign-in method.'
+          );
+        } else if (lastAuthErr?.code === 'auth/network-request-failed') {
+          setErrorMessage(
+            'Network error connecting to Firebase Authentication. Check your internet connection and try again.'
+          );
         } else {
           setErrorMessage(`Authentication failed: ${lastAuthErr?.message || 'Invalid access credentials'}`);
         }
@@ -271,7 +283,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
         setForgotError('');
       }, 2500);
     } catch (err: any) {
-      setForgotError(err?.message || 'Unable to send password reset email. Check the address and try again.');
+      if (err?.code === 'auth/unauthorized-domain') {
+        setForgotError(
+          `This domain (${window.location.hostname}) is not authorized in Firebase Authentication. Add it in Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (err?.code === 'auth/network-request-failed') {
+        setForgotError('Network error while sending reset email. Check your connection and try again.');
+      } else {
+        setForgotError(err?.message || 'Unable to send password reset email. Check the address and try again.');
+      }
     }
   };
 
@@ -328,6 +348,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 placeholder="Enter username or email"
                 className="w-full text-sm font-bold text-neutral-900 placeholder:font-normal placeholder:text-neutral-400 bg-transparent focus:outline-none"
                 autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
 
@@ -456,6 +479,9 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     if (forgotError) setForgotError('');
                   }}
                   placeholder="Enter username or email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   className="w-full px-3.5 py-2.5 bg-neutral-50 border border-neutral-300 rounded-xl text-xs text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-[#1ea74d]"
                 />
                 <div className="flex items-center justify-end gap-2 pt-2">

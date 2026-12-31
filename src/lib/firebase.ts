@@ -14,7 +14,14 @@ export const firebaseConfig = {
 };
 
 import { getFirestore } from 'firebase/firestore';
-import { getAuth } from 'firebase/auth';
+import {
+  Auth,
+  getAuth,
+  initializeAuth,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  inMemoryPersistence,
+} from 'firebase/auth';
 
 // Initialize Firebase App singleton
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -25,8 +32,17 @@ export const database = getDatabase(app);
 // Firebase Firestore
 export const firestore = getFirestore(app);
 
-// Firebase Authentication
-export const auth = getAuth(app);
+// Firebase Authentication — avoid indexedDBLocalPersistence which triggers
+// DB_TIMEOUT (auth/internal-error) in Safari/iOS, PWAs, and locked IndexedDB tabs.
+let authInstance: Auth;
+try {
+  authInstance = initializeAuth(app, {
+    persistence: [browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
+  });
+} catch {
+  authInstance = getAuth(app);
+}
+export const auth = authInstance;
 
 // Firebase Storage
 export const storage = getStorage(app);

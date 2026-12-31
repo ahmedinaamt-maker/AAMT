@@ -25,7 +25,11 @@ import {
   updatePassword,
   reauthenticateWithCredential,
   EmailAuthProvider,
-  getAuth,
+  Auth,
+  initializeAuth,
+  setPersistence,
+  browserLocalPersistence,
+  inMemoryPersistence,
   User 
 } from 'firebase/auth';
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -1966,7 +1970,7 @@ export async function resolveLoginContext(identifier: string): Promise<LoginReso
     try {
       const tempAppName = `login-lookup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       tempApp = initializeApp(firebaseConfig, tempAppName);
-      const tempAuth = getAuth(tempApp);
+      const tempAuth = initializeAuth(tempApp, { persistence: inMemoryPersistence });
       await signInAnonymously(tempAuth);
       const tempDb = getFirestore(tempApp);
       const res = await scanUsersFromFirestoreInstance(tempDb, trimmed, pushValidEmail);
@@ -2232,8 +2236,23 @@ export async function syncLegacyFirestoreUserToAuth(
  * Firebase Authentication utilities
  */
 export async function signInWithFirebaseAuth(email: string, pass: string): Promise<User> {
-  const userCredential = await signInWithEmailAndPassword(auth, email, pass);
-  return userCredential.user;
+  try {
+    const userCredential = await signInWithEmailAndPassword(auth, email, pass);
+    return userCredential.user;
+  } catch (err: any) {
+    const isDbTimeout =
+      err?.code === 'auth/internal-error' &&
+      String(err?.message || '').toUpperCase().includes('DB_TIMEOUT');
+    if (!isDbTimeout) throw err;
+
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+    } catch {
+      await setPersistence(auth, inMemoryPersistence).catch(() => {});
+    }
+    const retryCredential = await signInWithEmailAndPassword(auth, email, pass);
+    return retryCredential.user;
+  }
 }
 
 export async function signOutFirebaseAuth(): Promise<void> {
@@ -2289,10 +2308,11 @@ export async function provisionFirebaseAuthUserAccount(
   }
 
   let secondaryApp: any = null;
+  let secondaryAuth: Auth | null = null;
   try {
     const secondaryAppName = `provisioning-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
-    const secondaryAuth = getAuth(secondaryApp);
+    secondaryAuth = initializeAuth(secondaryApp, { persistence: inMemoryPersistence });
     await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, trimmedPassword);
     return {
       success: true,
@@ -2308,12 +2328,29 @@ export async function provisionFirebaseAuthUserAccount(
         message: `An account for ${cleanEmail} already exists in Firebase Auth. Use "Send Setup Email" if they need a password reset link.`,
       };
     }
+    if (createErr?.code === 'auth/unauthorized-domain') {
+      return {
+        success: false,
+        userCreatedInAuth: false,
+        message: `This domain (${window.location.hostname}) is not authorized in Firebase Authentication. Add it in Firebase Console → Authentication → Settings → Authorized domains.`,
+      };
+    }
+    if (createErr?.code === 'auth/operation-not-allowed') {
+      return {
+        success: false,
+        userCreatedInAuth: false,
+        message: 'Email/Password sign-in is disabled in Firebase Console → Authentication → Sign-in method.',
+      };
+    }
     return {
       success: false,
       userCreatedInAuth: false,
       message: createErr?.message || 'Failed to provision Firebase Authentication account.',
     };
   } finally {
+    if (secondaryAuth) {
+      await signOut(secondaryAuth).catch(() => {});
+    }
     if (secondaryApp) {
       try {
         await deleteApp(secondaryApp);
@@ -2342,30 +2379,45 @@ export async function triggerFirebaseAuthUserSetupEmail(email: string): Promise<
 
   let userCreatedInAuth = false;
   let secondaryApp: any = null;
+  let secondaryAuth: Auth | null = null;
+  let createFailureMessage: string | null = null;
 
   // 1. Ensure user account exists in Firebase Authentication
   try {
     const secondaryAppName = `provisioning-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
-    const secondaryAuth = getAuth(secondaryApp);
+    secondaryAuth = initializeAuth(secondaryApp, { persistence: inMemoryPersistence });
 
     // Temporary strong random password so account exists in Firebase Auth
     const tempPassword = `Aat@${Math.random().toString(36).slice(2, 10)}${Date.now() % 1000}!`;
-    
+
     try {
       await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, tempPassword);
       userCreatedInAuth = true;
     } catch (createErr: any) {
-      if (createErr.code === 'auth/email-already-in-use') {
+      if (createErr?.code === 'auth/email-already-in-use') {
         // User is already registered in Firebase Authentication
         userCreatedInAuth = false;
+      } else if (createErr?.code === 'auth/unauthorized-domain') {
+        createFailureMessage = `This domain (${window.location.hostname}) is not authorized in Firebase Authentication. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
+      } else if (createErr?.code === 'auth/operation-not-allowed') {
+        createFailureMessage = 'Email/Password sign-in is disabled in Firebase Console → Authentication → Sign-in method.';
+      } else if (createErr?.code === 'auth/invalid-email') {
+        createFailureMessage = `Invalid email address format: "${cleanEmail}".`;
+      } else if (createErr?.code === 'auth/too-many-requests') {
+        createFailureMessage = 'Too many account creation attempts. Please wait a few minutes and try again.';
+      } else if (createErr?.code === 'auth/network-request-failed') {
+        createFailureMessage = 'Network error while creating the Firebase Authentication account. Check your connection and retry.';
       } else {
-        console.warn('createUserWithEmailAndPassword notice in secondaryAuth:', createErr);
+        createFailureMessage = createErr?.message || `Failed to create Firebase Auth account (${createErr?.code || 'unknown error'}).`;
       }
     }
-  } catch (initErr) {
-    console.warn('Secondary app initialization notice:', initErr);
+  } catch (initErr: any) {
+    createFailureMessage = initErr?.message || 'Failed to initialize Firebase Auth provisioning client.';
   } finally {
+    if (secondaryAuth) {
+      await signOut(secondaryAuth).catch(() => {});
+    }
     if (secondaryApp) {
       try {
         await deleteApp(secondaryApp);
@@ -2373,22 +2425,40 @@ export async function triggerFirebaseAuthUserSetupEmail(email: string): Promise<
     }
   }
 
+  // Stop here if creating the Auth account genuinely failed — otherwise with Email Enumeration
+  // Protection enabled, sendPasswordResetEmail returns success without actually emailing anyone.
+  if (createFailureMessage) {
+    return {
+      success: false,
+      message: createFailureMessage,
+      userCreatedInAuth: false,
+    };
+  }
+
   // 2. Dispatch password setup / reset email from Firebase Authentication
   try {
     await sendPasswordResetEmail(auth, cleanEmail);
     return {
       success: true,
-      message: `Firebase password setup link dispatched to ${cleanEmail}. Check inbox/spam folder.`,
+      message: userCreatedInAuth
+        ? `Account created and setup email sent to ${cleanEmail}. Ask the user to check Inbox and Spam/Junk.`
+        : `Password reset email requested for ${cleanEmail}. Ask the user to check Inbox and Spam/Junk.`,
       userCreatedInAuth,
     };
   } catch (resetErr: any) {
-    let userMsg = resetErr.message || 'Firebase Auth failed to dispatch email.';
-    if (resetErr.code === 'auth/user-not-found') {
+    let userMsg = resetErr?.message || 'Firebase Auth failed to dispatch email.';
+    if (resetErr?.code === 'auth/user-not-found') {
       userMsg = `Account "${cleanEmail}" was not found in Firebase Authentication.`;
-    } else if (resetErr.code === 'auth/too-many-requests') {
+    } else if (resetErr?.code === 'auth/too-many-requests') {
       userMsg = `Too many email requests sent to ${cleanEmail}. Please wait a few minutes.`;
-    } else if (resetErr.code === 'auth/invalid-email') {
-      userMsg = `Invalid email address format.`;
+    } else if (resetErr?.code === 'auth/invalid-email') {
+      userMsg = 'Invalid email address format.';
+    } else if (resetErr?.code === 'auth/unauthorized-domain') {
+      userMsg = `This domain (${window.location.hostname}) is not authorized in Firebase Authentication. Add it under Authorized domains in Firebase Console.`;
+    } else if (resetErr?.code === 'auth/operation-not-allowed') {
+      userMsg = 'Email/Password sign-in is disabled in Firebase Console → Authentication → Sign-in method.';
+    } else if (resetErr?.code === 'auth/network-request-failed') {
+      userMsg = 'Network error while requesting the setup email. Check your connection and try again.';
     }
     return {
       success: false,
