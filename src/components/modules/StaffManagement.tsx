@@ -434,8 +434,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Advance Auto Signature Green Header Card (Matching Appointment Desk) */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-950/15 text-white space-y-3 sm:space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <Users className="w-5 h-5 stroke-[2.2]" />
@@ -445,7 +445,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight">Staff Management</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">Staff Management</h2>
               </div>
               <p className="text-xs text-emerald-100/90 mt-1">
                 Workshop technician rosters, Shift A &amp; Shift B split allocation, and live Realtime Database roster
@@ -454,10 +454,10 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
               onClick={() => setShowAddModal(true)}
-              className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl transition-all shadow-md shadow-black/10 flex items-center gap-1.5 cursor-pointer active:scale-95"
+              className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl transition-all shadow-md shadow-black/10 flex items-center gap-1.5 cursor-pointer active:scale-95"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>Add Staff Member</span>
@@ -467,8 +467,8 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
 
         {/* 2. Staff Directory Tab Header & Edit Shift Timings Button */}
         <div className="pt-3 border-t border-emerald-400/30 flex items-center justify-start">
-          <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 max-w-fit flex-wrap gap-1">
-            <div className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-amber-400 text-neutral-950 shadow-md">
+          <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 w-full sm:max-w-fit flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-1">
+            <div className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold bg-amber-400 text-neutral-950 shadow-md whitespace-nowrap shrink-0">
               <Users className="w-3.5 h-3.5 stroke-[2.2]" />
               <span>Staff Directory</span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full font-bold bg-neutral-950 text-amber-400">
@@ -479,7 +479,7 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
             <button
               type="button"
               onClick={() => setShowTimingsEditor(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-emerald-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs font-bold text-emerald-100 hover:text-white hover:bg-white/10 transition-all cursor-pointer whitespace-nowrap shrink-0"
             >
               <Sliders className="w-3.5 h-3.5 stroke-[2.2]" />
               <span>Edit Shift Timings</span>
@@ -504,72 +504,72 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
       {/* ========================================================================= */}
       {/* LEADING TEAMS BANNERS: TEAM A & TEAM B HERO SCHEDULE CARDS                */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-5">
         {/* Team A Hero Banner */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#5c5249] via-[#4a423b] to-[#3a332d] border border-[#73675c]/40 rounded-2xl p-5 sm:p-6 shadow-md shadow-stone-950/15 text-white flex items-center justify-between gap-4">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#5c5249] via-[#4a423b] to-[#3a332d] border border-[#73675c]/40 rounded-2xl p-4 sm:p-6 shadow-md shadow-stone-950/15 text-white flex items-center justify-between gap-3 sm:gap-4">
           <div className="pointer-events-none absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/6 blur-xs" />
           <div className="pointer-events-none absolute right-20 -bottom-12 w-28 h-28 rounded-full border border-white/10" />
 
-          <div className="relative space-y-2">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white/95 text-[#4a423b] shadow-xs">
+          <div className="relative space-y-1.5 sm:space-y-2 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+              <span className="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white/95 text-[#4a423b] shadow-xs">
                 TEAM A
               </span>
-              <span className="text-sm font-bold text-white/90 tracking-tight">Shift A Schedule</span>
+              <span className="text-xs sm:text-sm font-bold text-white/90 tracking-tight">Shift A Schedule</span>
             </div>
 
-            <div className="inline-flex items-center gap-2 bg-black/25 border border-white/15 px-3 py-1.5 rounded-xl">
-              <Clock className="w-4 h-4 text-amber-300/90 shrink-0" />
-              <span className="text-sm font-black font-mono text-white/95 tracking-tight">
+            <div className="inline-flex items-center gap-1.5 sm:gap-2 bg-black/25 border border-white/15 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl max-w-full">
+              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300/90 shrink-0" />
+              <span className="text-xs sm:text-sm font-black font-mono text-white/95 tracking-tight truncate">
                 {shiftTimings.shift_a_timing || '08:00 am - 06:00 pm'}
               </span>
             </div>
 
-            <p className="text-xs text-stone-200/85 font-medium">
+            <p className="text-[11px] sm:text-xs text-stone-200/85 font-medium">
               Morning Workshop Intake &amp; Bay Maintenance
             </p>
           </div>
 
-          <div className="relative shrink-0 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl px-4 py-3 text-center min-w-[92px] shadow-inner">
-            <span className="text-3xl font-black font-mono text-white leading-none block">
+          <div className="relative shrink-0 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 text-center min-w-[74px] sm:min-w-[92px] shadow-inner">
+            <span className="text-2xl sm:text-3xl font-black font-mono text-white leading-none block">
               {teamAStaff.length}
             </span>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-stone-200/85 block mt-1.5">
+            <span className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-stone-200/85 block mt-1 sm:mt-1.5">
               MEMBERS
             </span>
           </div>
         </div>
 
         {/* Team B Hero Banner */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#3d5a80] via-[#334c6e] to-[#283c57] border border-[#5b7ba3]/40 rounded-2xl p-5 sm:p-6 shadow-md shadow-slate-950/15 text-white flex items-center justify-between gap-4">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#3d5a80] via-[#334c6e] to-[#283c57] border border-[#5b7ba3]/40 rounded-2xl p-4 sm:p-6 shadow-md shadow-slate-950/15 text-white flex items-center justify-between gap-3 sm:gap-4">
           <div className="pointer-events-none absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/6 blur-xs" />
           <div className="pointer-events-none absolute right-20 -bottom-12 w-28 h-28 rounded-full border border-white/10" />
 
-          <div className="relative space-y-2">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white/95 text-[#2c4460] shadow-xs">
+          <div className="relative space-y-1.5 sm:space-y-2 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+              <span className="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wider bg-white/95 text-[#2c4460] shadow-xs">
                 TEAM B
               </span>
-              <span className="text-sm font-bold text-white/90 tracking-tight">Shift B Schedule</span>
+              <span className="text-xs sm:text-sm font-bold text-white/90 tracking-tight">Shift B Schedule</span>
             </div>
 
-            <div className="inline-flex items-center gap-2 bg-black/25 border border-white/15 px-3 py-1.5 rounded-xl">
-              <Clock className="w-4 h-4 text-sky-200/90 shrink-0" />
-              <span className="text-sm font-black font-mono text-white/95 tracking-tight">
+            <div className="inline-flex items-center gap-1.5 sm:gap-2 bg-black/25 border border-white/15 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl max-w-full">
+              <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-200/90 shrink-0" />
+              <span className="text-xs sm:text-sm font-black font-mono text-white/95 tracking-tight truncate">
                 {shiftTimings.shift_b_timing || '03:00 am - 01:00 am'}
               </span>
             </div>
 
-            <p className="text-xs text-slate-200/85 font-medium">
+            <p className="text-[11px] sm:text-xs text-slate-200/85 font-medium">
               Evening Quick Turnaround &amp; Bay Operations
             </p>
           </div>
 
-          <div className="relative shrink-0 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl px-4 py-3 text-center min-w-[92px] shadow-inner">
-            <span className="text-3xl font-black font-mono text-white leading-none block">
+          <div className="relative shrink-0 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl px-3 sm:px-4 py-2.5 sm:py-3 text-center min-w-[74px] sm:min-w-[92px] shadow-inner">
+            <span className="text-2xl sm:text-3xl font-black font-mono text-white leading-none block">
               {teamBStaff.length}
             </span>
-            <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-200/85 block mt-1.5">
+            <span className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-widest text-slate-200/85 block mt-1 sm:mt-1.5">
               MEMBERS
             </span>
           </div>
@@ -621,12 +621,12 @@ export const StaffManagement: React.FC<StaffManagementProps> = ({
       {/* ========================================================================= */}
       <div className="space-y-6">
           <div className="space-y-4">
-            <div className="flex items-center justify-between px-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 px-1">
               <h3 className="text-sm font-bold text-neutral-900 flex items-center gap-2">
                 <span>All Enrolled Staff Members</span>
                 <span className="text-xs font-medium text-neutral-400">({filteredDirectory.length} Total)</span>
               </h3>
-              <span className="text-xs text-neutral-500 font-medium">
+              <span className="text-[11px] sm:text-xs text-neutral-500 font-medium">
                 Live Roster from <strong>Realtime Database</strong>
               </span>
             </div>

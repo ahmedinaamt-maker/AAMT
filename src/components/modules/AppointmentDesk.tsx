@@ -1780,8 +1780,8 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
   return (
     <div className="space-y-6">
       {/* 1. Header Box in Advance Auto Signature Green */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-950/15 text-white space-y-3 sm:space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <Calendar className="w-5 h-5 stroke-[2.2]" />
@@ -1791,7 +1791,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight">Appointment Desk</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">Appointment Desk</h2>
               </div>
               <p className="text-xs text-emerald-100/90 mt-1">
                 Schedule intake bookings, road tests, customer check-ins, and workshop bay allocation
@@ -1800,11 +1800,11 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
           </div>
 
           {/* Action button: Book Manual appointment */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
             {!isManagePermitted ? (
               <div
                 title="Access Restricted: Booking manual appointments requires Manager permission"
-                className="px-4 py-2.5 bg-neutral-800/40 text-neutral-400 font-bold text-xs rounded-xl flex items-center gap-1.5 opacity-40 grayscale cursor-not-allowed border border-white/10 select-none"
+                className="w-full sm:w-auto justify-center px-4 py-2.5 bg-neutral-800/40 text-neutral-400 font-bold text-xs rounded-xl flex items-center gap-1.5 opacity-40 grayscale cursor-not-allowed border border-white/10 select-none"
               >
                 <Lock className="w-4 h-4 text-neutral-400" />
                 <span>Book Manual appointment</span>
@@ -1812,7 +1812,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
             ) : (
               <button
                 onClick={() => setShowAddModal(true)}
-                className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl transition-all shadow-md shadow-black/10 flex items-center gap-1.5 cursor-pointer active:scale-95"
+                className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-xs rounded-xl transition-all shadow-md shadow-black/10 flex items-center gap-1.5 cursor-pointer active:scale-95"
               >
                 <Plus className="w-4 h-4 stroke-[2.5]" />
                 <span>Book Manual appointment</span>
@@ -1823,12 +1823,12 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
 
         {/* 2. THREE PRIMARY OPTIONS SWITCHER: "Confirmed Appointments", "Manage appointments", & "Released Appointments" */}
         <div className="pt-3 border-t border-emerald-400/30 flex items-center justify-start">
-          <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 max-w-fit flex-wrap gap-1">
+          <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 w-full sm:max-w-fit flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar gap-1">
             {/* Option 1: Confirmed Appointments */}
             {!isConfirmedPermitted ? (
               <div
                 title="Access Restricted: Confirmed appointments not permitted by Manager"
-                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold opacity-35 grayscale text-neutral-400 bg-black/20 border border-white/5 cursor-not-allowed select-none"
+                className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold opacity-35 grayscale text-neutral-400 bg-black/20 border border-white/5 cursor-not-allowed select-none whitespace-nowrap shrink-0"
               >
                 <Lock className="w-3.5 h-3.5 text-neutral-400" />
                 <span className="line-through decoration-neutral-500">Confirmed Appointments</span>
@@ -1837,7 +1837,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveDeskOption('confirmed')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 ${
                   activeDeskOption === 'confirmed'
                     ? 'bg-amber-400 text-neutral-950 shadow-md'
                     : 'text-emerald-100 hover:text-white hover:bg-white/10'
@@ -1861,7 +1861,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
             {!isManagePermitted ? (
               <div
                 title="Access Restricted: Manage appointments not permitted by Manager"
-                className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold opacity-35 grayscale text-neutral-400 bg-black/20 border border-white/5 cursor-not-allowed select-none"
+                className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold opacity-35 grayscale text-neutral-400 bg-black/20 border border-white/5 cursor-not-allowed select-none whitespace-nowrap shrink-0"
               >
                 <Lock className="w-3.5 h-3.5 text-neutral-400" />
                 <span className="line-through decoration-neutral-500">Manage appointments</span>
@@ -1870,7 +1870,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveDeskOption('manage')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 ${
                   activeDeskOption === 'manage'
                     ? 'bg-amber-400 text-neutral-950 shadow-md'
                     : 'text-emerald-100 hover:text-white hover:bg-white/10'
@@ -1894,7 +1894,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
             <button
               type="button"
               onClick={() => setActiveDeskOption('released')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-0 ${
                 activeDeskOption === 'released'
                   ? 'bg-amber-400 text-neutral-950 shadow-md'
                   : 'text-emerald-100 hover:text-white hover:bg-white/10'
@@ -2035,7 +2035,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     type="button"
                     disabled={cooldownDays <= 0}
                     onClick={() => updateCooldownDays(-1)}
-                    className={`w-8 h-8 rounded-lg font-bold flex items-center justify-center transition-colors text-base active:scale-95 ${
+                    className={`w-10 h-10 sm:w-8 sm:h-8 rounded-lg font-bold flex items-center justify-center transition-colors text-base active:scale-95 ${
                       cooldownDays <= 0
                         ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
                         : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer'
@@ -2058,7 +2058,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                     type="button"
                     disabled={cooldownDays >= 30}
                     onClick={() => updateCooldownDays(1)}
-                    className={`w-8 h-8 rounded-lg font-bold flex items-center justify-center transition-colors text-base active:scale-95 ${
+                    className={`w-10 h-10 sm:w-8 sm:h-8 rounded-lg font-bold flex items-center justify-center transition-colors text-base active:scale-95 ${
                       cooldownDays >= 30
                         ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
                         : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer'
@@ -2091,7 +2091,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                   <button
                     type="button"
                     onClick={() => updateDailyCapacity(-1)}
-                    className="w-8 h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
+                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
                     title="Decrease daily slots"
                   >
                     <Minus className="w-4 h-4 stroke-[2.5]" />
@@ -2109,7 +2109,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                   <button
                     type="button"
                     onClick={() => updateDailyCapacity(1)}
-                    className="w-8 h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
+                    className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center transition-colors cursor-pointer text-base active:scale-95"
                     title="Increase daily slots"
                   >
                     <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -2147,7 +2147,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       <button
                         type="button"
                         onClick={() => updateReleaseHour(-1)}
-                        className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
+                        className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
@@ -2157,7 +2157,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       <button
                         type="button"
                         onClick={() => updateReleaseHour(1)}
-                        className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
+                        className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -2173,7 +2173,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       <button
                         type="button"
                         onClick={() => updateReleaseMinute(-5)}
-                        className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
+                        className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
@@ -2183,7 +2183,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                       <button
                         type="button"
                         onClick={() => updateReleaseMinute(5)}
-                        className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
+                        className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -2289,7 +2289,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                             <button
                               type="button"
                               onClick={() => updateSlotHour(slot.id, -1)}
-                              className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
+                              className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
@@ -2299,7 +2299,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                             <button
                               type="button"
                               onClick={() => updateSlotHour(slot.id, 1)}
-                              className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
+                              className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
@@ -2318,7 +2318,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                             <button
                               type="button"
                               onClick={() => updateSlotMinute(slot.id, -15)}
-                              className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
+                              className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
                             >
                               <Minus className="w-3.5 h-3.5" />
                             </button>
@@ -2328,7 +2328,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                             <button
                               type="button"
                               onClick={() => updateSlotMinute(slot.id, 15)}
-                              className="w-7 h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
+                              className="w-9 h-9 sm:w-7 sm:h-7 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-700 flex items-center justify-center cursor-pointer font-bold text-sm active:scale-95"
                             >
                               <Plus className="w-3.5 h-3.5" />
                             </button>
@@ -2380,7 +2380,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                               onClick={() => updateSlotQuantity(slot.id, -1)}
                               disabled={currentQty <= MIN_SLOT_QUANTITY}
                               title="Decrease allowed bookings for this slot"
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm transition-colors ${
+                              className={`w-9 h-9 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center font-bold text-sm transition-colors ${
                                 currentQty <= MIN_SLOT_QUANTITY
                                   ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
                                   : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer active:scale-95'
@@ -2399,7 +2399,7 @@ export const AppointmentDesk: React.FC<AppointmentDeskProps> = ({
                               onClick={() => updateSlotQuantity(slot.id, 1)}
                               disabled={currentQty >= MAX_SLOT_QUANTITY}
                               title="Increase allowed bookings for this slot"
-                              className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-sm transition-colors ${
+                              className={`w-9 h-9 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center font-bold text-sm transition-colors ${
                                 currentQty >= MAX_SLOT_QUANTITY
                                   ? 'bg-neutral-50 text-neutral-300 cursor-not-allowed'
                                   : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 cursor-pointer active:scale-95'

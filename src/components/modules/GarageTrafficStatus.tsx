@@ -203,8 +203,8 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
   return (
     <div className="w-full space-y-6 pb-12">
       {/* 1. Advance Auto Signature Green Top Header */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-950/15 text-white space-y-3 sm:space-y-4 sm:min-h-[128px] flex flex-col justify-center">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <Gauge className="w-5 h-5 stroke-[2.2]" />
@@ -214,7 +214,7 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight">Garage Traffic Status</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">Garage Traffic Status</h2>
               </div>
               <p className="text-xs text-emerald-100/90 mt-1">
                 Real-time workshop occupancy monitoring and capacity management
@@ -224,7 +224,7 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
 
           {/* Right Header items: Prominent Single-Row Status Badge */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full font-black text-xs tracking-wide whitespace-nowrap transition-all duration-300 ${occupancyTier.headerBadgeBg}`}>
+            <div className={`inline-flex items-center gap-2 px-4 py-1.5 sm:py-2 rounded-full font-black text-xs tracking-wide whitespace-nowrap transition-all duration-300 ${occupancyTier.headerBadgeBg}`}>
               <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${occupancyTier.dotColorClass}`} />
               <span className="whitespace-nowrap uppercase">{occupancyTier.label}</span>
             </div>
@@ -264,18 +264,18 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
       {/* Main Responsive Grid: Card 1 (Live Occupancy) & Card 2 (Threshold Settings) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
         {/* CARD 1: LIVE GARAGE OCCUPANCY */}
-        <div className="bg-white border border-neutral-200/90 rounded-2xl p-6 sm:p-8 shadow-xs text-center flex flex-col justify-center">
+        <div className="bg-white border border-neutral-200/90 rounded-2xl p-5 sm:p-8 shadow-xs text-center flex flex-col justify-center">
           <div>
             <h3 className="text-xs font-bold text-neutral-500 tracking-widest uppercase">
               LIVE GARAGE OCCUPANCY
             </h3>
 
             {/* Circular Occupancy Meter */}
-            <div className="my-6">
+            <div className="my-4 sm:my-6">
               <div 
-                className={`w-36 h-36 rounded-full mx-auto flex flex-col items-center justify-center bg-white shadow-xs transition-all duration-300 border-[3px] ${occupancyTier.borderClass}`}
+                className={`w-32 h-32 sm:w-36 sm:h-36 rounded-full mx-auto flex flex-col items-center justify-center bg-white shadow-xs transition-all duration-300 border-[3px] ${occupancyTier.borderClass}`}
               >
-                <span className="text-5xl font-black text-neutral-900 tracking-tight select-none tabular-nums">
+                <span className="text-4xl sm:text-5xl font-black text-neutral-900 tracking-tight select-none tabular-nums">
                   {occupancyCount}
                 </span>
                 <span className="text-[11px] font-extrabold tracking-widest text-neutral-600 uppercase mt-0.5 select-none">
@@ -312,7 +312,7 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
         </div>
 
         {/* CARD 2: STATUS THRESHOLD SETTINGS */}
-        <div className="bg-white border border-neutral-200/90 rounded-2xl p-6 sm:p-7 shadow-xs flex flex-col justify-between">
+        <div className="bg-white border border-neutral-200/90 rounded-2xl p-5 sm:p-7 shadow-xs flex flex-col justify-between">
           <div>
             {/* Header with gear/settings icon */}
             <div className="flex items-center gap-2 text-neutral-600 mb-1.5">
@@ -330,8 +330,8 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
             </p>
 
             {/* Inputs Form */}
-            <form onSubmit={handleSaveThresholds} className="mt-6 space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <form onSubmit={handleSaveThresholds} className="mt-5 sm:mt-6 space-y-4 sm:space-y-5">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
                 {/* Field 1: Not Busy Max */}
                 <div className="relative">
                   <label className="absolute -top-2.5 left-3 bg-white px-1.5 text-xs text-neutral-500 font-medium">
@@ -411,16 +411,16 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
       </div>
 
       {/* 3. CARD 3: 7-DAY TRAFFIC HISTORY */}
-      <div className="bg-white border border-neutral-200/90 rounded-2xl p-6 sm:p-7 shadow-xs">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-2">
+      <div className="bg-white border border-neutral-200/90 rounded-2xl p-4 sm:p-7 shadow-xs">
+        <div className="flex items-center justify-between mb-4 sm:mb-6 flex-wrap gap-2">
           <h3 className="text-xs font-bold text-neutral-500 tracking-widest uppercase">
             7-DAY TRAFFIC HISTORY
           </h3>
         </div>
 
         {/* Vertical Bar Chart */}
-        <div className="pt-4 pb-2">
-          <div className="grid grid-cols-7 gap-2 sm:gap-4 items-end h-44 border-b border-neutral-100 px-2 sm:px-6">
+        <div className="pt-2 sm:pt-4 pb-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-4 items-end h-40 sm:h-44 border-b border-neutral-100 px-0.5 sm:px-6">
             {historyData.map((item) => {
               const barColor = getBarColor(item.count);
               const heightPercent = item.count > 0 
@@ -451,7 +451,7 @@ export const GarageTrafficStatus: React.FC<GarageTrafficStatusProps> = () => {
           </div>
 
           {/* Date Numbers Underneath Bar Chart */}
-          <div className="grid grid-cols-7 gap-2 sm:gap-4 px-2 sm:px-6 mt-3 text-center">
+          <div className="grid grid-cols-7 gap-1 sm:gap-4 px-0.5 sm:px-6 mt-3 text-center">
             {historyData.map((item) => (
               <span key={item.day} className="text-xs font-medium text-neutral-400">
                 {item.day}

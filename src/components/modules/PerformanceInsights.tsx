@@ -410,8 +410,8 @@ export const PerformanceInsights: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* 1. Advance Auto Signature Green Header Card (Matching Appointment Desk & Staff Management) */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-950/15 text-white space-y-3 sm:space-y-4 sm:min-h-[128px] flex flex-col justify-center">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <TrendingUp className="w-5 h-5 stroke-[2.2]" />
@@ -421,20 +421,20 @@ export const PerformanceInsights: React.FC = () => {
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight">Performance Insights</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">Performance Insights</h2>
               </div>
-              <p className="text-xs text-emerald-100/90 mt-1">
+              <p className="text-xs text-emerald-100/90 mt-1 line-clamp-2 sm:line-clamp-none">
                 Duplicate-controlled repairs breakdown, visual service analytics, and Shift A &amp; Shift B performance matrices
               </p>
             </div>
           </div>
 
           {/* Mode Selector Buttons (Top Right Yellow/Amber Theme) */}
-          <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 shrink-0 self-start lg:self-center flex-wrap gap-1">
+          <div className="w-full sm:w-auto grid grid-cols-3 sm:flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 shrink-0 self-start lg:self-center gap-1">
             <button
               type="button"
               onClick={() => setViewMode('1_mechanic')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+              className={`px-2 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 text-center ${
                 viewMode === '1_mechanic'
                   ? 'bg-amber-400 text-neutral-950 shadow-md'
                   : 'text-emerald-100 hover:text-white hover:bg-white/10'
@@ -446,7 +446,7 @@ export const PerformanceInsights: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode('team_wise')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+              className={`px-2 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 text-center ${
                 viewMode === 'team_wise'
                   ? 'bg-amber-400 text-neutral-950 shadow-md'
                   : 'text-emerald-100 hover:text-white hover:bg-white/10'
@@ -458,7 +458,7 @@ export const PerformanceInsights: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode('all_mechanics')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
+              className={`px-2 sm:px-4 py-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 text-center ${
                 viewMode === 'all_mechanics'
                   ? 'bg-amber-400 text-neutral-950 shadow-md'
                   : 'text-emerald-100 hover:text-white hover:bg-white/10'
@@ -484,7 +484,7 @@ export const PerformanceInsights: React.FC = () => {
       )}
 
       {/* 2. Top Controls Card */}
-      <div className="bg-white border border-neutral-200 rounded-3xl p-5 shadow-xs space-y-4">
+      <div className="bg-white border border-neutral-200 rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
         {/* Dynamic Filter Inputs Row */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Month Selector Box */}

@@ -1086,6 +1086,24 @@ body[data-tv-mode="true"] .garage-ambient-layer {
 .animate-st-flip-double-in-back { transform-origin: 50% 42vh; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-double-out 0.36s reverse cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .animate-st-flip-double-table-in { transform-origin: 50% 25%; backface-visibility: hidden; will-change: transform, opacity; animation: st-flip-double-in 0.48s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
+/* Mobile-only touch & safe-area utilities (zero impact on laptop/desktop layouts) */
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
 
-
-
+@media (max-width: 767px) {
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

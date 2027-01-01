@@ -297,14 +297,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
 
   return (
-    <div className="min-h-screen bg-transparent text-neutral-900 flex flex-col items-center justify-center px-6 py-8 selection:bg-[#1ea74d] selection:text-white relative z-10">
+    <div className="min-h-screen bg-transparent text-neutral-900 flex flex-col items-center justify-center px-4 sm:px-6 py-6 sm:py-8 selection:bg-[#1ea74d] selection:text-white relative z-10 pb-safe">
       <main className="w-full max-w-md mx-auto flex flex-col justify-center">
-        <div>
+        <div className="bg-white/90 sm:bg-transparent backdrop-blur-xs sm:backdrop-blur-none border border-neutral-200/80 sm:border-0 rounded-3xl sm:rounded-none p-5 sm:p-0 shadow-lg shadow-neutral-900/5 sm:shadow-none">
           {/* Top Back Navigation (Exact match: Arrow + "Back to Selection") */}
-          <div className="mb-8">
+          <div className="mb-6 sm:mb-8">
             <button
               onClick={onBackToHome}
-              className="inline-flex items-center gap-2.5 text-sm sm:text-base font-bold text-neutral-900 hover:text-[#1ea74d] transition-colors cursor-pointer py-1"
+              className="inline-flex items-center gap-2.5 text-sm sm:text-base font-bold text-neutral-900 hover:text-[#1ea74d] transition-colors cursor-pointer py-2 sm:py-1 -ml-1 px-1 rounded-xl min-h-[44px] sm:min-h-0"
             >
               <ArrowLeft className="w-5 h-5 stroke-[2.4]" />
               <span>Back to Selection</span>
@@ -312,8 +312,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </div>
 
           {/* Heading & Subheading (Exact match from screenshot) */}
-          <div className="mb-8">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1ea74d] tracking-tight mb-1.5 leading-snug">
+          <div className="mb-6 sm:mb-8">
+            <h1 className="text-[22px] sm:text-3xl font-extrabold text-[#1ea74d] tracking-tight mb-1.5 leading-snug">
               Management Portal Access
             </h1>
             <p className="text-xs sm:text-sm text-neutral-500">
@@ -330,7 +330,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Field 1: Administrator Username with floating border label */}
-            <div className="relative border border-neutral-300 rounded-lg px-3.5 py-3 focus-within:border-[#1ea74d] focus-within:ring-1 focus-within:ring-[#1ea74d] transition-all bg-white">
+            <div className="relative border border-neutral-300 rounded-xl sm:rounded-lg px-3.5 py-3 focus-within:border-[#1ea74d] focus-within:ring-1 focus-within:ring-[#1ea74d] transition-all bg-white">
               <label className="absolute -top-2.5 left-3 px-1.5 bg-white text-[11px] font-medium text-neutral-500 select-none">
                 Administrator Username
               </label>
@@ -346,7 +346,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 }}
                 enterKeyHint="next"
                 placeholder="Enter username or email"
-                className="w-full text-sm font-bold text-neutral-900 placeholder:font-normal placeholder:text-neutral-400 bg-transparent focus:outline-none"
+                className="w-full text-base sm:text-sm font-bold text-neutral-900 placeholder:font-normal placeholder:text-neutral-400 bg-transparent focus:outline-none"
                 autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -355,7 +355,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
 
             {/* Field 2: Access Password with floating border label and SHOW / HIDE button */}
-            <div className="relative border border-neutral-300 rounded-lg px-3.5 py-3 focus-within:border-[#1ea74d] focus-within:ring-1 focus-within:ring-[#1ea74d] transition-all bg-white flex items-center justify-between">
+            <div className="relative border border-neutral-300 rounded-xl sm:rounded-lg px-3.5 py-3 focus-within:border-[#1ea74d] focus-within:ring-1 focus-within:ring-[#1ea74d] transition-all bg-white flex items-center justify-between">
               <label className="absolute -top-2.5 left-3 px-1.5 bg-white text-[11px] font-medium text-neutral-500 select-none">
                 Access Password
               </label>
@@ -366,7 +366,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 onChange={(e) => setPassword(e.target.value)}
                 enterKeyHint="go"
                 placeholder="••••••••"
-                className={`w-full text-sm font-bold text-neutral-900 bg-transparent focus:outline-none ${
+                className={`w-full text-base sm:text-sm font-bold text-neutral-900 bg-transparent focus:outline-none ${
                   !showPassword ? 'tracking-widest' : ''
                 }`}
                 autoComplete="current-password"
@@ -374,18 +374,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="text-[11px] font-bold text-[#1ea74d] hover:text-[#188a3f] uppercase tracking-wider shrink-0 ml-2 cursor-pointer select-none"
+                className="text-[11px] font-bold text-[#1ea74d] hover:text-[#188a3f] uppercase tracking-wider shrink-0 ml-2 px-1.5 py-1 sm:p-0 cursor-pointer select-none"
               >
                 {showPassword ? 'HIDE' : 'SHOW'}
               </button>
             </div>
 
             {/* Checkbox & Forgot Password Row */}
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center justify-between pt-1 sm:pt-2 gap-2">
               {/* Remember Password Checkbox */}
               <label
                 onClick={() => setRememberPassword(!rememberPassword)}
-                className="flex items-center gap-2.5 cursor-pointer select-none"
+                className="flex items-center gap-2.5 cursor-pointer select-none py-1 sm:py-0"
               >
                 <div
                   className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors ${
@@ -405,18 +405,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowForgotModal(true)}
-                className="text-xs sm:text-sm font-semibold text-[#1ea74d] hover:text-[#188a3f] transition-colors cursor-pointer"
+                className="text-xs sm:text-sm font-semibold text-[#1ea74d] hover:text-[#188a3f] transition-colors cursor-pointer py-1 sm:py-0"
               >
                 Forgot password?
               </button>
             </div>
 
             {/* Login Button (Full width solid vibrant green) */}
-            <div className="pt-6">
+            <div className="pt-4 sm:pt-6">
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-4 bg-[#1ea74d] hover:bg-[#188a3f] active:scale-[0.99] disabled:bg-neutral-300 text-white font-bold text-sm sm:text-base tracking-wider uppercase rounded-xl transition-all shadow-md shadow-[#1ea74d]/20 cursor-pointer flex items-center justify-center gap-2"
+                className="w-full min-h-[52px] sm:min-h-0 py-3.5 sm:py-4 bg-[#1ea74d] hover:bg-[#188a3f] active:scale-[0.98] disabled:bg-neutral-300 text-white font-bold text-sm sm:text-base tracking-wider uppercase rounded-2xl sm:rounded-xl transition-all shadow-md shadow-[#1ea74d]/25 sm:shadow-[#1ea74d]/20 cursor-pointer flex items-center justify-center gap-2"
               >
                 {isLoading ? (
                   <>
@@ -431,7 +431,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </form>
         </div>
 
-        <div className="pt-8 pb-2 text-center">
+        <div className="pt-6 sm:pt-8 pb-2 text-center">
           <p className="text-[11px] text-neutral-400">
             Advance Auto Motor Trading &middot; Central Terminal
           </p>

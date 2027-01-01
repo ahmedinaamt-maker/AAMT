@@ -1812,27 +1812,27 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       `}</style>
 
       {/* 1. Advance Auto Signature Green Header Dashboard (Matching All Other Modules) */}
-      <div className="max-w-[1216px] mx-auto mt-2 bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 mb-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="max-w-[1216px] mx-auto mt-1 sm:mt-2 bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-950/15 text-white space-y-3 sm:space-y-4 mb-4 sm:mb-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <Search className="w-5 h-5 stroke-[2.2]" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight">Search Portal</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">Search Portal</h2>
               </div>
-              <p className="text-xs text-emerald-100/90 mt-1">
+              <p className="text-xs text-emerald-100/90 mt-1 line-clamp-2 sm:line-clamp-none">
                 Vehicle service history, oil change tracking, parts records, inspection photos, and visit logs
               </p>
             </div>
           </div>
 
           {/* Year Buttons (2025 / 2026) + Settings */}
-          <div className="flex items-center gap-2.5 shrink-0 self-start lg:self-center">
+          <div className="flex items-center justify-between sm:justify-start gap-2.5 shrink-0 w-full sm:w-auto self-start lg:self-center">
             <div className="flex items-center p-1 bg-emerald-950/60 backdrop-blur-xs rounded-xl border border-emerald-400/30 gap-1">
               <button
                 type="button"
@@ -1890,7 +1890,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                 value={bikeQuery}
                 onChange={(e) => setBikeQuery(e.target.value)}
                 placeholder="12237 (or e.g. DXB 12345, 123/45)"
-                className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-semibold text-neutral-900 placeholder-neutral-400 focus:outline-none py-1.5"
+                className="flex-1 min-w-0 bg-transparent text-base sm:text-sm font-semibold text-neutral-900 placeholder-neutral-400 focus:outline-none py-1.5"
               />
               {bikeQuery && (
                 <button
@@ -1942,7 +1942,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
       </div>
 
       {/* 3. Service Type Buttons with Floating Water Filling Effect */}
-      <div className="w-full max-w-[1216px] mx-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 sm:gap-3 mb-6">
+      <div className="w-full max-w-[1216px] mx-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 sm:gap-3 mb-4 sm:mb-6">
         {serviceCategories.map((cat, idx) => {
           const isPermitted = isSearchSubmodulePermitted(user, cat.id);
           const isActive = activeTab === cat.id;
@@ -1954,7 +1954,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
               <div
                 key={cat.id}
                 title={`Access Restricted: "${cat.label}" is not permitted for your account`}
-                className="relative h-[80px] rounded-xl border border-neutral-200/80 bg-neutral-100/70 opacity-35 grayscale flex flex-col justify-between overflow-hidden select-none cursor-not-allowed shadow-none p-0"
+                className="relative h-[72px] sm:h-[80px] rounded-xl border border-neutral-200/80 bg-neutral-100/70 opacity-35 grayscale flex flex-col justify-between overflow-hidden select-none cursor-not-allowed shadow-none p-0"
               >
                 {/* Top-Right Locked Indicator */}
                 <span className="absolute top-1.5 right-1.5 z-20 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-neutral-200 text-neutral-500 flex items-center gap-0.5 border border-neutral-300">
@@ -1990,7 +1990,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                   queryCloudflareApi(searchedBike.bikeNo, selectedYear, cat.id);
                 }
               }}
-              className={`relative h-[80px] rounded-xl border transition-all duration-500 cursor-pointer flex flex-col justify-between overflow-hidden group select-none text-left p-0 ${
+              className={`relative h-[72px] sm:h-[80px] rounded-xl border transition-all duration-500 cursor-pointer flex flex-col justify-between overflow-hidden group select-none text-left p-0 ${
                 isActive
                   ? `${cat.activeBorder} bg-white shadow-md ring-2 ring-offset-1 ${cat.ringColor}`
                   : 'border-neutral-200 bg-white hover:border-neutral-300 shadow-2xs hover:shadow-xs'
@@ -2786,7 +2786,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30">
           <button
             onClick={handleOpenOilModal}
-            className="py-3.5 px-7 rounded-full bg-[#1ea74d] hover:bg-[#188a3f] text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-[#1ea74d]/25 transition-all active:scale-[0.98] cursor-pointer"
+            className="py-3 sm:py-3.5 px-6 sm:px-7 rounded-full bg-[#1ea74d] hover:bg-[#188a3f] text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-[#1ea74d]/25 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
           >
             <Calculator className="w-4 h-4 stroke-[2.2]" />
             <span>Calculate Oil Mileage</span>
@@ -2800,7 +2800,7 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
           <button
             type="button"
             onClick={() => setShowTyreModal(true)}
-            className="py-3.5 px-7 rounded-full bg-[#00BCD4] hover:bg-[#00acc1] text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-[#00BCD4]/30 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
+            className="py-3 sm:py-3.5 px-6 sm:px-7 rounded-full bg-[#00BCD4] hover:bg-[#00acc1] text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-[#00BCD4]/30 transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
           >
             <Calculator className="w-4 h-4 stroke-[2.2]" />
             <span>Calculate Tire Mileage</span>

@@ -1413,27 +1413,27 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
         ) : (
           <div className="space-y-6 w-full pb-20 relative">
             {/* 1. Advance Auto Signature Green Top Header */}
-            <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
+            <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-950/15 text-white space-y-3 sm:space-y-4 sm:min-h-[128px] flex flex-col justify-center">
+              <div className="flex flex-row items-center justify-between gap-3 sm:gap-4">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
                     <Layers className="w-5 h-5 stroke-[2.2]" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                         ADVANCE AUTO
                       </span>
-                      <h2 className="text-xl font-bold text-white tracking-tight">Service Queue Manager</h2>
+                      <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight truncate">Service Queue Manager</h2>
                     </div>
-                    <p className="text-xs text-emerald-100/90 mt-1">
+                    <p className="text-xs text-emerald-100/90 mt-1 line-clamp-2 sm:line-clamp-none">
                       Fast bike intake, live workshop queue tracking, ready pickup dispatch, and turnaround telemetry
                     </p>
                   </div>
                 </div>
 
                 {/* Right Header Action: YouTube Button */}
-                <div className="flex items-center gap-2.5 self-start sm:self-center">
+                <div className="flex items-center gap-2.5 shrink-0 self-center">
                   <button
                     type="button"
                     onClick={handleFlipToYoutube}
@@ -1442,10 +1442,10 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
                     }`}
                     title="YouTube TV Playlist & Remote Controls"
                   >
-                    <svg className="w-14 h-10" viewBox="0 0 24 24">
+                    <svg className="w-11 h-8 sm:w-14 sm:h-10" viewBox="0 0 24 24">
                       <path
                         fill="#FF0000"
-                        d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z"
+                        d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 12 0 12 0s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z"
                       />
                       <path fill="#FFFFFF" d="M9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
                     </svg>
@@ -1500,12 +1500,12 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
       )}
 
       {/* 2. SECTION 1: SERVICED TODAY BUTTON & DISPLAY-ONLY AVG TURNAROUND CARD */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 items-stretch">
         {/* Left Button: SERVICED TODAY (Click-to-Load On Demand Popup) */}
         <button
           type="button"
           onClick={handleOpenServicedTodayDialog}
-          className="rounded-2xl p-4 sm:p-5 bg-white border border-emerald-300/80 hover:border-emerald-400 active:scale-[0.99] flex items-center justify-center transition-all cursor-pointer min-h-[116px] shadow-2xs hover:shadow-xs"
+          className="rounded-2xl p-3.5 sm:p-5 bg-white border border-emerald-300/80 hover:border-emerald-400 active:scale-[0.98] flex items-center justify-center transition-all cursor-pointer min-h-[92px] sm:min-h-[116px] shadow-2xs hover:shadow-xs text-center"
         >
           <span className="text-xs sm:text-sm font-bold text-[#1ea74d] uppercase tracking-wide">
             SERVICED TODAY
@@ -1513,19 +1513,19 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
         </button>
 
         {/* Right Display-Only Card: AVG TURNAROUND (Daily Cached 30-Day Rolling Average) */}
-        <div className="rounded-2xl p-4 sm:p-5 bg-white border border-sky-300/80 flex flex-col justify-between text-left min-h-[116px] shadow-2xs select-none">
-          <div className="flex items-center justify-between w-full">
-            <span className="text-[11px] font-bold text-sky-500 uppercase tracking-wide">
+        <div className="rounded-2xl p-3.5 sm:p-5 bg-white border border-sky-300/80 flex flex-col justify-between text-left min-h-[92px] sm:min-h-[116px] shadow-2xs select-none">
+          <div className="flex items-center justify-between w-full gap-1">
+            <span className="text-[10px] sm:text-[11px] font-bold text-sky-500 uppercase tracking-wide truncate">
               AVG TURNAROUND
             </span>
-            <Calendar className="w-4 h-4 text-sky-500 stroke-[2.2]" />
+            <Calendar className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-500 stroke-[2.2] shrink-0" />
           </div>
-          <div className="my-2">
-            <span className="text-3xl font-black text-neutral-900 tracking-tight tabular-nums">
+          <div className="my-1 sm:my-2">
+            <span className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight tabular-nums">
               {avgTurnaround}
             </span>
           </div>
-          <span className="text-xs text-neutral-500 font-medium">
+          <span className="text-[11px] sm:text-xs text-neutral-500 font-medium truncate">
             30-day avg &bull; {thirtyDayBikeCount} {thirtyDayBikeCount === 1 ? 'bike' : 'bikes'}
           </span>
         </div>
@@ -1533,22 +1533,22 @@ export const ServiceQueueManager: React.FC<ServiceQueueManagerProps> = ({
 
       <div className="space-y-6">
           {/* 4. SECTION 3: ADD BIKE TO SERVICE QUEUE (Matching screenshot image_a1d8f917.png) */}
-          <div className="bg-white border border-emerald-300/70 rounded-2xl p-6 shadow-xs">
+          <div className="bg-white border border-emerald-300/70 rounded-2xl p-4 sm:p-6 shadow-xs">
             <div className="flex items-center gap-2 text-[#1ea74d] font-bold text-xs tracking-wider uppercase mb-1.5">
               <Plus className="w-4 h-4 stroke-[3]" />
               <span>ADD BIKE TO SERVICE QUEUE</span>
             </div>
-            <p className="text-xs text-neutral-500 mb-5 leading-relaxed">
+            <p className="text-xs text-neutral-500 mb-3.5 sm:mb-5 leading-relaxed">
               Enter bike number only. Date and arrival time will be auto-captured instantly.
             </p>
 
-            <form onSubmit={handleQuickAddBike} className="flex flex-col sm:flex-row gap-3">
+            <form onSubmit={handleQuickAddBike} className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
               <input
                 type="text"
                 placeholder="Bike No."
                 value={bikeNoInput}
                 onChange={(e) => setBikeNoInput(e.target.value)}
-                className="w-full sm:flex-1 px-4 py-3 rounded-xl border border-neutral-300 text-sm font-semibold text-neutral-900 focus:outline-none focus:border-[#1ea74d] focus:ring-1 focus:ring-[#1ea74d] transition-all"
+                className="w-full sm:flex-1 px-4 py-3 rounded-xl border border-neutral-300 text-base sm:text-sm font-semibold text-neutral-900 focus:outline-none focus:border-[#1ea74d] focus:ring-1 focus:ring-[#1ea74d] transition-all"
               />
               <button
                 type="submit"

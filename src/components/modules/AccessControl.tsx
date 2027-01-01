@@ -775,8 +775,8 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
   return (
     <div className="w-full space-y-6">
       {/* 1. Advance Auto Signature Green Top Dashboard Header */}
-      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-5 shadow-lg shadow-emerald-950/15 text-white space-y-4 sm:min-h-[128px] flex flex-col justify-center">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-gradient-to-r from-[#1ea74d] via-[#199443] to-[#147a37] border border-emerald-400/40 rounded-2xl p-4 sm:p-5 shadow-lg shadow-emerald-950/15 text-white space-y-3 sm:space-y-4 sm:min-h-[128px] flex flex-col justify-center">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center text-white shadow-inner shrink-0">
               <Home className="w-5 h-5 stroke-[2.2]" />
@@ -786,7 +786,7 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                 <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d] bg-white px-2.5 py-0.5 rounded-md shadow-xs">
                   ADVANCE AUTO
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight">Access Control Settings</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">Access Control Settings</h2>
               </div>
               <p className="text-xs text-emerald-100/90 mt-1">
                 Manage team access accounts, login credentials, and granular module permissions
@@ -795,10 +795,10 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
           </div>
 
           {/* Header Action Buttons */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
             <button
               onClick={() => setShowAddModal(true)}
-              className="px-4 py-2.5 bg-white text-[#1ea74d] hover:bg-emerald-50 active:scale-95 font-black text-xs rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-4 py-2.5 bg-white text-[#1ea74d] hover:bg-emerald-50 active:scale-95 font-black text-xs rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
             >
               <UserPlus className="w-4 h-4 stroke-[2.5]" />
               <span>Add New Member</span>
@@ -831,56 +831,56 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
       )}
 
       {/* Horizontal KPI Metric Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-white border border-neutral-200/90 rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-neutral-500">Total Accounts</span>
-            <span className="w-7 h-7 rounded-lg bg-neutral-100 flex items-center justify-center text-neutral-700">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+        <div className="bg-white border border-neutral-200/90 rounded-2xl p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-neutral-500 truncate">Total Accounts</span>
+            <span className="w-7 h-7 rounded-lg bg-neutral-100 flex items-center justify-center text-neutral-700 shrink-0">
               <Users className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-neutral-900">{users.length}</span>
-            <span className="text-xs text-neutral-400 font-medium">registered</span>
+            <span className="text-xl sm:text-2xl font-black text-neutral-900">{users.length}</span>
+            <span className="text-[11px] sm:text-xs text-neutral-400 font-medium">registered</span>
           </div>
         </div>
 
-        <div className="bg-white border border-emerald-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-[#1ea74d]">Active Authorized</span>
-            <span className="w-7 h-7 rounded-lg bg-emerald-50 text-[#1ea74d] flex items-center justify-center">
+        <div className="bg-white border border-emerald-200/80 rounded-2xl p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-[#1ea74d] truncate">Active Authorized</span>
+            <span className="w-7 h-7 rounded-lg bg-emerald-50 text-[#1ea74d] flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-[#1ea74d]">{activeCount}</span>
-            <span className="text-xs text-emerald-600/80 font-medium">active logins</span>
+            <span className="text-xl sm:text-2xl font-black text-[#1ea74d]">{activeCount}</span>
+            <span className="text-[11px] sm:text-xs text-emerald-600/80 font-medium">active logins</span>
           </div>
         </div>
 
-        <div className="bg-white border border-blue-200/80 rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-blue-600">Managers &amp; Admins</span>
-            <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+        <div className="bg-white border border-blue-200/80 rounded-2xl p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-blue-600 truncate">Managers &amp; Admins</span>
+            <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
               <Lock className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-blue-700">{managerCount}</span>
-            <span className="text-xs text-blue-600/80 font-medium">supervisors</span>
+            <span className="text-xl sm:text-2xl font-black text-blue-700">{managerCount}</span>
+            <span className="text-[11px] sm:text-xs text-blue-600/80 font-medium">supervisors</span>
           </div>
         </div>
 
-        <div className="bg-white border border-neutral-200/90 rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-neutral-500">Staff &amp; TV Displays</span>
-            <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
+        <div className="bg-white border border-neutral-200/90 rounded-2xl p-3.5 sm:p-4 shadow-2xs hover:shadow-xs transition-shadow">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-neutral-500 truncate">Staff &amp; TV Displays</span>
+            <span className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
               <User className="w-4 h-4" />
             </span>
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-neutral-800">{staffCount + tvCount}</span>
-            <span className="text-xs text-neutral-400 font-medium">{revokedCount > 0 ? `(${revokedCount} revoked)` : 'accounts'}</span>
+            <span className="text-xl sm:text-2xl font-black text-neutral-800">{staffCount + tvCount}</span>
+            <span className="text-[11px] sm:text-xs text-neutral-400 font-medium">{revokedCount > 0 ? `(${revokedCount} revoked)` : 'accounts'}</span>
           </div>
         </div>
       </div>
@@ -1134,21 +1134,21 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                   ) : (
                     /* CASE 2: Newly Added Team Member Profile (Full control, editable modules, Force logout, Delete user) */
                     <div className="space-y-4">
-                      {/* Top Action Buttons: Force logout, Edit Access, Delete user */}
-                      <div className="flex items-center justify-between pb-3 border-b border-neutral-200/80 flex-wrap gap-2">
-                        <div className="flex items-center gap-2 flex-wrap">
+                      {/* Top Action Buttons: Force logout, Resend Email, Delete user */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-200/80 gap-2">
+                        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:flex-wrap">
                           {/* Force Logout Button */}
                           <button
                             type="button"
                             onClick={() => handleForceLogout(member)}
-                            className={`px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer border ${
+                            className={`justify-center sm:justify-start min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-2 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer border whitespace-nowrap ${
                               member.status === 'Active'
                                 ? 'bg-amber-50 hover:bg-amber-100 border-amber-200 text-amber-800'
                                 : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-[#1ea74d]'
                             }`}
                           >
-                            <LogOut className="w-3.5 h-3.5" />
-                            <span>{member.status === 'Active' ? 'Force logout' : 'Restore Login Access'}</span>
+                            <LogOut className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{member.status === 'Active' ? 'Force logout' : 'Restore Access'}</span>
                           </button>
 
                           {/* Resend Initial Password Setup Email */}
@@ -1156,12 +1156,12 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                             type="button"
                             disabled={resendingEmailFor === member.id}
                             onClick={() => handleSendSetupEmail(member.email, member.id)}
-                            className="px-3.5 py-2 bg-white hover:bg-neutral-50 disabled:opacity-60 border border-neutral-200 text-neutral-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                            className="justify-center sm:justify-start min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-2 bg-white hover:bg-neutral-50 disabled:opacity-60 border border-neutral-200 text-neutral-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                           >
                             {resendingEmailFor === member.id ? (
-                              <RefreshCw className="w-3.5 h-3.5 text-[#1ea74d] animate-spin" />
+                              <RefreshCw className="w-3.5 h-3.5 text-[#1ea74d] animate-spin shrink-0" />
                             ) : (
-                              <Mail className="w-3.5 h-3.5 text-[#1ea74d]" />
+                              <Mail className="w-3.5 h-3.5 text-[#1ea74d] shrink-0" />
                             )}
                             <span>{resendingEmailFor === member.id ? 'Sending...' : 'Resend Email'}</span>
                           </button>
@@ -1171,9 +1171,9 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                             <button
                               type="button"
                               onClick={() => handleSyncLegacyAuth(member)}
-                              className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="col-span-2 sm:col-span-1 justify-center sm:justify-start min-h-[40px] sm:min-h-0 px-3 sm:px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                             >
-                              <ShieldCheck className="w-3.5 h-3.5 text-[#1ea74d]" />
+                              <ShieldCheck className="w-3.5 h-3.5 text-[#1ea74d] shrink-0" />
                               <span>Sync Web Login</span>
                             </button>
                           )}
@@ -1183,9 +1183,9 @@ export const AccessControl: React.FC<AccessControlProps> = () => {
                         <button
                           type="button"
                           onClick={() => handleDeleteClick(member)}
-                          className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="w-full sm:w-auto justify-center sm:justify-start min-h-[40px] sm:min-h-0 px-3.5 py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
                           <span>Delete user</span>
                         </button>
                       </div>
