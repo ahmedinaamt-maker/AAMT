@@ -2725,43 +2725,67 @@ export const SearchPortal: React.FC<SearchPortalProps> = ({ user, queueItems = [
                             </span>
                           </div>
 
-                          {/* Timestamps Grid: ARRIVAL TIME | STARTED SERVICING (center) | READY / COMPLETION */}
-                          <div
-                            className={`grid grid-cols-1 ${
-                              visit.formattedServiceStartTime ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-                            } gap-4 pt-1`}
-                          >
-                            <div>
-                              <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
-                                ARRIVAL TIME
-                              </span>
-                              <span className="text-sm font-bold text-neutral-900 font-mono">
-                                {arrivalDisplay}
-                              </span>
-                            </div>
+                          {/* Timestamps Row: ARRIVAL TIME | STARTED SERVICING | COMPLETION TIME | REPAIRING TIME */}
+                          {(() => {
+                            const showRepairingTime =
+                              !isQueued && !isInProgress && Boolean(visit.repairingTimeText);
+                            return (
+                              <div
+                                className={
+                                  showRepairingTime
+                                    ? 'grid grid-cols-1 sm:grid-cols-2 md:flex md:items-start md:justify-between gap-4 pt-1'
+                                    : `grid grid-cols-1 ${
+                                        visit.formattedServiceStartTime
+                                          ? 'sm:grid-cols-3'
+                                          : 'sm:grid-cols-2'
+                                      } gap-4 pt-1`
+                                }
+                              >
+                                <div>
+                                  <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
+                                    ARRIVAL TIME
+                                  </span>
+                                  <span className="text-sm font-bold text-neutral-900 font-mono whitespace-nowrap">
+                                    {arrivalDisplay}
+                                  </span>
+                                </div>
 
-                            {visit.formattedServiceStartTime && (
-                              <div className="sm:text-center">
-                                <span className="text-[11px] font-bold text-cyan-600 uppercase tracking-wider block mb-1">
-                                  STARTED SERVICING
-                                </span>
-                                <span className="text-sm font-bold text-cyan-600 font-mono">
-                                  {visit.formattedServiceStartTime}
-                                </span>
-                              </div>
-                            )}
+                                {visit.formattedServiceStartTime && (
+                                  <div className={showRepairingTime ? 'sm:text-right md:text-center' : 'sm:text-center'}>
+                                    <span className="text-[11px] font-bold text-cyan-600 uppercase tracking-wider block mb-1">
+                                      STARTED SERVICING
+                                    </span>
+                                    <span className="text-sm font-bold text-cyan-600 font-mono whitespace-nowrap">
+                                      {visit.formattedServiceStartTime}
+                                    </span>
+                                  </div>
+                                )}
 
-                            <div className={visit.formattedServiceStartTime ? 'sm:text-right' : ''}>
-                              <div className={isInProgress ? 'inline-flex flex-col items-center' : ''}>
-                                <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
-                                  READY / COMPLETION
-                                </span>
-                                <span className="text-sm font-bold text-neutral-900 font-mono">
-                                  {completionDisplay}
-                                </span>
+                                <div className={showRepairingTime ? 'md:text-center' : visit.formattedServiceStartTime ? 'sm:text-right' : ''}>
+                                  <div className={isInProgress ? 'inline-flex flex-col items-center' : ''}>
+                                    <span className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider block mb-1">
+                                      COMPLETION TIME
+                                    </span>
+                                    <span className="text-sm font-bold text-neutral-900 font-mono whitespace-nowrap">
+                                      {completionDisplay}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {showRepairingTime && (
+                                  <div className="sm:text-right">
+                                    <span className="text-[11px] font-bold text-amber-600 uppercase tracking-wider block mb-1">
+                                      REPAIRING TIME
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-amber-700 text-sm font-bold font-mono whitespace-nowrap">
+                                      <Wrench className="w-3.5 h-3.5 stroke-[2.2]" />
+                                      {visit.repairingTimeText}
+                                    </span>
+                                  </div>
+                                )}
                               </div>
-                            </div>
-                          </div>
+                            );
+                          })()}
 
                           {/* Bottom Turnaround Row: Shown if not QUEUED and turnaround duration available */}
                           {!isQueued && visit.turnaroundText && (

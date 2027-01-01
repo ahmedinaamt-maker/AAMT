@@ -73,6 +73,8 @@ export interface UnifiedVisitRecord {
   pickupTimeMillis?: number;
   serviceStartTime?: string;
   turnaroundText?: string;
+  repairingMinutes?: number;
+  repairingTimeText?: string;
   formattedArrivalTime?: string;
   formattedServiceStartTime?: string;
   formattedCompletionTime?: string;
@@ -418,6 +420,10 @@ export async function fetchCombinedVisitHistory(
       val?.durationMinutes !== undefined
         ? Number(val.durationMinutes)
         : Math.max(1, Math.round((compMillis - entryMillis) / 60000));
+    const repairingMins =
+      parsed.serviceStartTimeMillis && compMillis && compMillis >= parsed.serviceStartTimeMillis
+        ? Math.max(0, Math.round((compMillis - parsed.serviceStartTimeMillis) / 60000))
+        : undefined;
     const fingerprint = `${bikeNo}_${entryMillis}_READY`;
 
     if (!seenIds.has(id) && !seenFingerprints.has(fingerprint)) {
@@ -456,6 +462,8 @@ export async function fetchCombinedVisitHistory(
         ),
         durationMinutes: durationMins,
         turnaroundText: formatDuration(durationMins),
+        repairingMinutes: repairingMins,
+        repairingTimeText: repairingMins !== undefined ? formatDuration(repairingMins) : undefined,
         entryTimeMillis: entryMillis,
         serviceStartTimeMillis: parsed.serviceStartTimeMillis,
         completionTimeMillis: compMillis,
@@ -506,6 +514,10 @@ export async function fetchCombinedVisitHistory(
       const detectedServiceStart = pickMillis(val, SERVICE_START_MILLIS_KEYS, {
         excludePattern: /ready|complet|pick|announc|updat|modif|expir/i,
       });
+      const repairingMins =
+        detectedServiceStart && detectedComp && detectedComp >= detectedServiceStart
+          ? Math.max(0, Math.round((detectedComp - detectedServiceStart) / 60000))
+          : undefined;
       const hasExplicitServiceStart = SERVICE_START_TIME_KEYS.some((k) => Boolean(val[k]));
       const serviceStartTime =
         detectedServiceStart !== undefined || hasExplicitServiceStart
@@ -546,6 +558,8 @@ export async function fetchCombinedVisitHistory(
           formattedCompletionTime: formatVisitDateTime(completionDateStr, completionTime),
           durationMinutes: durationMins,
           turnaroundText: formatDuration(durationMins),
+          repairingMinutes: repairingMins,
+          repairingTimeText: repairingMins !== undefined ? formatDuration(repairingMins) : undefined,
           entryTimeMillis: entryMillis,
           serviceStartTimeMillis: detectedServiceStart,
           completionTimeMillis: compMillis,
